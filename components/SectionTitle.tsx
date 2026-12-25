@@ -1,0 +1,1 @@
+export default function SectionTitle({eyebrow,title,description,as:H='h2'}:{as?:'h1'|'h2';eyebrow?:string;title:string;description?:string}) { return <div className="section-title">{eyebrow&&<span className="eyebrow">{eyebrow}</span>}<H>{title}</H>{description&&<p>{description}</p>}</div>; }
