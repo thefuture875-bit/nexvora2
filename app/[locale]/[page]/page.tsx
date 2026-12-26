@@ -6,6 +6,8 @@ import SectionTitle from '@/components/SectionTitle';
 import ServiceGrid from '@/components/ServiceGrid';
 import ProjectGrid from '@/components/ProjectGrid';
 import ContactForm from '@/components/ContactForm';
+export const dynamicParams = true;
+
 export function generateStaticParams(){return locales.flatMap(locale=>pageKeys.map(page=>({locale,page})));}
 export async function generateMetadata({params}:{params:Promise<{locale:string;page:string}>}):Promise<Metadata>{const {locale,page}=await params;if(!isLocale(locale)||!pageKeys.includes(page as PageKey))return {};const c=getContent(locale),key=page as PageKey;return meta(locale,`/${page}`,c.nav[key],c[key].intro);}
 export default async function ContentPage({params}:{params:Promise<{locale:string;page:string}>}){const {locale,page}=await params;if(!isLocale(locale)||!pageKeys.includes(page as PageKey))notFound();const c=getContent(locale);const key=page as PageKey;
