@@ -17,6 +17,12 @@ the build, the tests and the site all work with no database configured.
 | `migrate.ts` | Reads `migrations/*.sql`, applies what is pending, records it in `world_schema_migrations`. |
 | `migrations/0001_world.sql` | The tables, constraints and indexes. |
 | `seed.ts` | The first employee (the CEO) as data, plus an idempotent seeder. |
+| `ai/types.ts` | `ChatRequest` / `ChatResult` and `ProviderError`. One shape for every vendor. |
+| `ai/gemini.ts`, `ai/openai.ts`, `ai/anthropic.ts` | Adapters over plain `fetch`. No vendor SDKs. |
+| `ai/pricing.ts` | USD per million tokens per provider and model, with dated windows. |
+| `ai/gateway.ts` | `callModel`: budget check, fallback chain, every attempt recorded. |
+| `ai/registry.ts` | One adapter and one key variable per provider. |
+| `run-task.ts` | `runTask`: claim once, call, write the output and totals back. |
 | `env.ts` | Reads `WORLD_DATABASE_URL` or `DATABASE_URL`. |
 | `index.ts` | The public surface. |
 
@@ -44,6 +50,35 @@ const ceo = await world.getEmployeeBySlug('ceo');
 `createRepositoryFromEnv` throws when no connection string is set rather than
 falling back to memory, so missing configuration shows up immediately instead of
 losing data on restart.
+
+## The gateway
+
+`callModel({employee, task, request}, deps)` walks the employee's model chain:
+its own `provider`/`model` first, then each entry of `fallbackChain`.
+
+- **Before anything is called**: every model in the chain must be priced in
+  `ai/pricing.ts`, and the employee's spend this calendar month must be under
+  `monthlyBudgetUsd`. An unpriced model throws `UnknownModelError` and a spent
+  budget throws `BudgetExhaustedError`; neither spends a token.
+- **Moves to the next model on**: 429, 408, 5xx, a timeout (`timeoutMs`,
+  default 45s per attempt) and a dead connection.
+- **Stops the chain on**: any other 4xx, a blocked prompt, an empty answer.
+  Trying another model cannot fix a bad request or a bad key.
+- **Every attempt is a row** in `world_llm_calls` before the next one starts,
+  including the ones skipped for a missing key, with its latency and cost. Cost
+  comes from the pricing table, never from the provider's word.
+- Keys come from `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), `OPENAI_API_KEY` and
+  `ANTHROPIC_API_KEY`. A provider with no key is skipped and recorded.
+
+Gemini's 3.5+ models ignore `temperature` (Google deprecated it for those
+models), so the employee's temperature has no effect on `gemini-flash-latest`.
+It is still sent for models that honour it.
+
+`runTask(taskId, deps)` claims a queued task with a conditional update, so two
+callers racing on the same task cannot both run it: the loser gets
+`{ran: false, reason: 'claim_lost'}` and makes no call. A failed run is written
+onto the task (`failed` plus the reason) instead of thrown, so the record of what
+happened survives.
 
 ## Rules the stores enforce
 

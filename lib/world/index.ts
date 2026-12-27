@@ -12,3 +12,6 @@ export { SEED_EMPLOYEES, seedEmployees, seedProblems } from './seed.ts';
 export { planMigrations, readMigrations, runMigrations } from './migrate.ts';
 export type { Migration, MigrationClient } from './migrate.ts';
 export { databaseUrlFromEnv, createRepositoryFromEnv } from './env.ts';
+export * from './ai/index.ts';
+export { runTask } from './run-task.ts';
+export type { RunTaskDeps, RunTaskOutcome } from './run-task.ts';

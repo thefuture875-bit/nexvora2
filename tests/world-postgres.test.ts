@@ -29,7 +29,7 @@ const employeeRow = {
   model: 'gemini-flash-latest',
   temperature: '0.40',
   max_output_tokens: 4000,
-  fallback_chain: [{ provider: 'gemini', model: 'gemini-flash-lite-latest' }],
+  fallback_chain: [{ provider: 'gemini', model: 'gemini-3.5-flash-lite' }],
   monthly_budget_usd: '5.0000',
   status: 'active',
   created_at: new Date('2026-12-27T00:00:00.000Z'),
@@ -59,7 +59,7 @@ test('rows coming out of pg map onto the domain types', () => {
   assert.equal(employee.monthlyBudgetUsd, 5);
   assert.equal(employee.temperature, 0.4);
   assert.equal(employee.createdAt, '2026-12-27T00:00:00.000Z');
-  assert.deepEqual(employee.fallbackChain, [{ provider: 'gemini', model: 'gemini-flash-lite-latest' }]);
+  assert.deepEqual(employee.fallbackChain, [{ provider: 'gemini', model: 'gemini-3.5-flash-lite' }]);
 
   const task = toTask(taskRow);
   assert.deepEqual(task.input, { week: 1 });
