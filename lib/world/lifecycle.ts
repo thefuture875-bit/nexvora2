@@ -1,8 +1,10 @@
 import { InvalidTransitionError, WorldError } from './errors.ts';
 import {
   EMPLOYEE_STATUSES,
+  LANGUAGES,
   PROVIDERS,
   type EmployeeStatus,
+  type Language,
   type ModelRef,
   type NewEmployee,
   type Provider,
@@ -83,6 +85,13 @@ function isEmployeeStatus(value: unknown): value is EmployeeStatus {
   return typeof value === 'string' && (EMPLOYEE_STATUSES as readonly string[]).includes(value);
 }
 
+function isLanguage(value: unknown): value is Language {
+  return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
+}
+
+/** Arabic script, the range every Arabic letter falls in. */
+const ARABIC = /[\u0600-\u06FF]/;
+
 function textProblem(label: string, value: unknown, max: number): string | null {
   if (typeof value !== 'string') return `${label} must be a string`;
   const trimmed = value.trim();
@@ -103,7 +112,9 @@ export function employeeProblems(input: NewEmployee): string[] {
   else if (!SLUG.test(slug)) problems.push('slug must be lowercase letters, digits and single hyphens');
   for (const [label, value, max] of [
     ['name', input.name, 80],
+    ['nameAr', input.nameAr, 80],
     ['role', input.role, 120],
+    ['department', input.department, 80],
     ['systemPrompt', input.systemPrompt, 20_000],
     ['model', input.model, 80],
   ] as const) {
@@ -111,6 +122,10 @@ export function employeeProblems(input: NewEmployee): string[] {
     if (problem) problems.push(problem);
   }
   if (!isProvider(input.provider)) problems.push(`provider must be one of ${PROVIDERS.join(', ')}`);
+  if (!isLanguage(input.language)) problems.push(`language must be one of ${LANGUAGES.join(', ')}`);
+  if (typeof input.nameAr === 'string' && input.nameAr.trim() && !ARABIC.test(input.nameAr)) {
+    problems.push('nameAr must be written in Arabic script');
+  }
   if (input.status !== undefined && !isEmployeeStatus(input.status)) {
     problems.push(`status must be one of ${EMPLOYEE_STATUSES.join(', ')}`);
   }
@@ -146,7 +161,10 @@ export function normalizeEmployee(input: NewEmployee): Omit<NewEmployee, 'temper
     ...input,
     slug: normalizeSlug(input.slug),
     name: input.name.trim(),
+    nameAr: input.nameAr.trim(),
     role: input.role.trim(),
+    department: input.department.trim(),
+    language: input.language ?? 'en',
     systemPrompt: input.systemPrompt.trim(),
     model: input.model.trim(),
     temperature: input.temperature ?? DEFAULT_TEMPERATURE,

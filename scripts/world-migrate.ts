@@ -38,7 +38,9 @@ async function main(): Promise<number> {
   if (dryRun) {
     console.log(`migrations in ${MIGRATIONS_DIR}:`);
     for (const migration of migrations) console.log(`  ${migration.version}_${migration.name}`);
-    console.log(`seed employees: ${SEED_EMPLOYEES.map((employee) => employee.slug).join(', ')}`);
+    for (const employee of SEED_EMPLOYEES) {
+      console.log(`  ${employee.slug}: ${employee.nameAr} / ${employee.name}, ${employee.role}, ${employee.department}, ${employee.language}, $${employee.monthlyBudgetUsd}/month`);
+    }
     console.log('dry run: nothing was applied and no database was contacted.');
     return 0;
   }
@@ -57,7 +59,8 @@ async function main(): Promise<number> {
     console.log(applied.length ? `${applied.length} migration(s) applied` : 'schema already up to date');
     const outcomes = await seedEmployees(pool, SEED_EMPLOYEES);
     for (const outcome of outcomes) {
-      console.log(`${outcome.created ? 'seeded' : 'already present'}: ${outcome.slug}`);
+      const state = outcome.created ? 'seeded' : outcome.replaced ? 'replaced placeholder' : 'already present';
+      console.log(`${state}: ${outcome.slug}`);
     }
     return 0;
   } finally {

@@ -22,8 +22,11 @@ class FakePg {
 const employeeRow = {
   id: '11111111-1111-1111-1111-111111111111',
   slug: 'ceo',
-  name: 'NEXVORA CEO',
+  name: 'Youssef',
+  name_ar: 'يوسف',
   role: 'Chief Executive Officer',
+  department: 'Executive',
+  language: 'ar',
   system_prompt: 'be useful',
   provider: 'gemini',
   model: 'gemini-flash-latest',
@@ -57,6 +60,9 @@ const taskRow = {
 test('rows coming out of pg map onto the domain types', () => {
   const employee = toEmployee(employeeRow);
   assert.equal(employee.monthlyBudgetUsd, 5);
+  assert.equal(employee.nameAr, 'يوسف');
+  assert.equal(employee.department, 'Executive');
+  assert.equal(employee.language, 'ar');
   assert.equal(employee.temperature, 0.4);
   assert.equal(employee.createdAt, '2026-12-27T00:00:00.000Z');
   assert.deepEqual(employee.fallbackChain, [{ provider: 'gemini', model: 'gemini-3.5-flash-lite' }]);
@@ -95,15 +101,18 @@ test('creating an employee sends the normalised values in column order', async (
   assert.match(statement.sql, /^insert into world_employees/);
   assert.deepEqual(statement.values, [
     'ceo',
-    'NEXVORA CEO',
+    'Youssef',
+    'يوسف',
     'Chief Executive Officer',
+    'Executive',
+    'ar',
     SEED_EMPLOYEES[0].systemPrompt,
     'gemini',
     'gemini-flash-latest',
     0.4,
     4000,
     JSON.stringify(SEED_EMPLOYEES[0].fallbackChain),
-    5,
+    2,
     'active',
   ]);
 });

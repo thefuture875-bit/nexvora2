@@ -182,7 +182,7 @@ test('the console view carries the tasks, the selected task and its attempts', a
   const view = await loadConsole(repository, { taskId: task.id, lang: 'ar' });
   assert.equal(view.lang, 'ar');
   assert.equal(view.tasks.length, 1);
-  assert.equal(view.employees.length, 1);
+  assert.equal(view.employees.length, SEED_EMPLOYEES.length);
   assert.equal(view.selected?.output, 'done');
   assert.equal(view.calls.length, 1);
   assert.equal(view.calls[0].latencyMs, 400);
