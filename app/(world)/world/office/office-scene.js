@@ -644,11 +644,11 @@ export function createOfficeScene(canvas, options) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 0.92;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05070b);
-  scene.fog = new THREE.FogExp2(0x080c14, 0.006);
+  scene.fog = new THREE.FogExp2(0x080c14, 0.0026);
 
   const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 400);
   /* The floor is wider now: MY's office on the left, the meeting room on the
@@ -757,7 +757,7 @@ export function createOfficeScene(canvas, options) {
     stone: keep(new THREE.MeshStandardMaterial({
       map: TEX.stone, color: 0xffffff, roughness: 0.62, metalness: 0.12, envMapIntensity: 0.6,
     })),
-    wallDark: keep(new THREE.MeshStandardMaterial({ color: 0x10131a, roughness: 0.82, metalness: 0.1, envMapIntensity: 0.35 })),
+    wallDark: keep(new THREE.MeshStandardMaterial({ color: 0x1b212b, roughness: 0.74, metalness: 0.08, envMapIntensity: 0.75 })),
     blackMetal: keep(new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: 0.34, metalness: 0.92, envMapIntensity: 0.9 })),
     steel: keep(new THREE.MeshStandardMaterial({ color: 0x9aa3b0, roughness: 0.28, metalness: 1.0, envMapIntensity: 1.1 })),
     chrome: keep(new THREE.MeshStandardMaterial({ color: 0xc9d2df, roughness: 0.12, metalness: 1.0, envMapIntensity: 1.3 })),
@@ -787,7 +787,7 @@ export function createOfficeScene(canvas, options) {
   loadSurfaces(renderer)
     .then(function (surfaces) { applySurfaces(MAT, surfaces, renderer); })
     .catch(function () {});
-  loadEnvironment(renderer, scene, { background: true }).catch(function () {});
+  loadEnvironment(renderer, scene, { background: false }).catch(function () {});
 
   /* A lit strip: emissive, and bright enough that ACES tone mapping still reads
      it as a light source rather than a white box. */
@@ -2242,12 +2242,12 @@ export function createOfficeScene(canvas, options) {
 
   let keyLight = null;
   function buildLights() {
-    scene.add(new THREE.HemisphereLight(0x9db8d8, 0x141a24, 0.75));
-    scene.add(new THREE.AmbientLight(0x3a4763, 0.45));
+    scene.add(new THREE.HemisphereLight(0x9db8d8, 0x141a24, 0.4));
+    scene.add(new THREE.AmbientLight(0x3a4763, 0.18));
 
     /* the window: a cold, high key from the city side, and the only shadow
        caster in the room, so eight desks stay cheap */
-    const moon = new THREE.DirectionalLight(0xc4d8ff, 2.1);
+    const moon = new THREE.DirectionalLight(0xc4d8ff, 1.45);
     moon.position.set(-15, 13, -7);
     moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
@@ -2263,22 +2263,22 @@ export function createOfficeScene(canvas, options) {
     keyLight = moon;
 
     /* the ceiling coves: two soft warm fills, no shadows */
-    const warmA = new THREE.PointLight(0xffdcb4, 0.95, 24, 2);
+    const warmA = new THREE.PointLight(0xffdcb4, 0.7, 24, 2);
     warmA.position.set(0, 3.75, -2.4);
     scene.add(warmA);
 
-    const warmB = new THREE.PointLight(0xffdcb4, 0.8, 22, 2);
+    const warmB = new THREE.PointLight(0xffdcb4, 0.6, 22, 2);
     warmB.position.set(0, 3.75, 3.2);
     scene.add(warmB);
 
     /* a cool wash off the glass, so the left side of every face is not black */
-    const city = new THREE.DirectionalLight(0x7fa8dd, 0.9);
+    const city = new THREE.DirectionalLight(0x7fa8dd, 0.5);
     city.position.set(-18, 6, 6);
     scene.add(city);
 
     /* a soft fill from the front, so a face is never a silhouette against the
        window; no shadows, so it costs almost nothing */
-    const front = new THREE.DirectionalLight(0xa9c2e4, 0.5);
+    const front = new THREE.DirectionalLight(0xa9c2e4, 0.32);
     front.position.set(6, 5, 14);
     scene.add(front);
   }

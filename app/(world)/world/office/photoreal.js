@@ -111,11 +111,13 @@ export function applySurfaces(MAT, surfaces, renderer) {
       MAT.floor.normalMap = s.normalMap;
       MAT.floor.normalScale = new THREE.Vector2(0.35, 0.35);
       MAT.floor.roughnessMap = s.roughnessMap;
-      MAT.floor.roughness = 0.62;
+      MAT.floor.roughness = 0.44;
+      MAT.floor.color = new THREE.Color(0x8f8b86);
+      MAT.floor.clearcoat = 0.55;
       MAT.floor.metalness = 0.12;
-      MAT.floor.clearcoat = 0.7;
+      MAT.floor.clearcoat = 0.55;
       MAT.floor.clearcoatRoughness = 0.22;
-      MAT.floor.envMapIntensity = 1.0;
+      MAT.floor.envMapIntensity = 0.7;
       MAT.floor.needsUpdate = true;
     }
   }
@@ -251,7 +253,7 @@ export function createPost(renderer, scene, camera, options) {
   ssao.output = SSAOPass.OUTPUT.Default;
   composer.addPass(ssao);
 
-  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.46, 0.62, 0.9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.48, 0.96);
   composer.addPass(bloom);
 
   const bokeh = new BokehPass(scene, camera, {
