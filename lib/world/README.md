@@ -88,6 +88,39 @@ set by the switch in the bar, so URLs stay stable; the layout sets `lang` and
 `dir` from it and every rule in `world.css` uses logical properties, so Arabic
 mirrors without a second stylesheet.
 
+## When the database cannot be read
+
+The console used to throw when a query failed, and Next.js turned that into a
+500 with a digest and no explanation. That is exactly what the owner saw in
+production after a successful sign-in, and it hid the fact that the deployed
+function never opened a connection to the database at all.
+
+`loadConsoleState` (`console.ts`) now turns a failed read into a page state
+instead of an exception, and `diagnostics.ts` names the reason from the driver's
+code:
+
+| Kind | Code | What it means |
+| --- | --- | --- |
+| `bad_url` | `ERR_INVALID_URL` | `WORLD_DATABASE_URL` is set but is not a Postgres URL. |
+| `unreachable` | `ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`, `ECONNRESET`, TLS codes | Nothing answered at that address. |
+| `auth` | `28P01`, `28000` | The host answered and rejected the user or password. |
+| `missing_database` | `3D000` | The host answered, but has no database with that name. |
+| `missing_tables` | `42P01` | Connected, but no `world_` tables: a different database than the migrated one. |
+| `outdated_schema` | `42703` | The tables exist but a column the console reads is missing: migrations behind the code. |
+| `unknown` | anything else | Shown as unknown, with the code. |
+
+The page draws one heading, one plain sentence and the fix for that reason, in
+both languages, plus the target it tried (`host/database`, never the user or the
+password) and the driver's code. The full error, with its stack, goes to the
+deployment log on one tagged line: `[world] console could not read the database:
+kind=… code=… target=…`. `handleCreateTask` does the same for a write and
+redirects to `/world?e=db`, keeping the task id when the task was already
+created. `app/(world)/world/error.tsx` is the backstop for everything else in
+the world pages, so a failure there never lands on the site-wide error page.
+
+A page that says which of seven problems it hit is worth more than a 500 that
+says none, because six of the seven are configuration and only one is code.
+
 ## The gateway
 
 `callModel({employee, task, request}, deps)` walks the employee's model chain:

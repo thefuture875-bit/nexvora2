@@ -193,3 +193,32 @@ test('the console view carries the tasks, the selected task and its attempts', a
   assert.equal(plain.calls.length, 0);
   assert.equal((await loadConsole(repository, { taskId: 'missing' })).selected, null);
 });
+
+test('a task that the database refuses redirects to a page that says so, not to a 500', async () => {
+  const { repository } = await fixture();
+  const lines: string[] = [];
+  repository.listEmployees = async () => {
+    throw Object.assign(new Error('relation "world_employees" does not exist'), { code: '42P01' });
+  };
+  const response = await handleCreateTask(
+    form('/api/world/tasks', { title: 'Plan the week', brief: 'Ship Phase 0.' }, cookieValue()),
+    { repository, auth, now: () => now, log: (line) => lines.push(line) },
+  );
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), '/world?e=db');
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /kind=missing_tables code=42P01/);
+});
+
+test('a write that fails after the task exists keeps the task in the redirect', async () => {
+  const { repository } = await fixture();
+  repository.claimTask = async () => {
+    throw Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:5432'), { code: 'ECONNREFUSED' });
+  };
+  const response = await handleCreateTask(
+    form('/api/world/tasks', { title: 'Plan the week', brief: 'Ship Phase 0.' }, cookieValue()),
+    { repository, auth, now: () => now, log: () => {} },
+  );
+  assert.equal(response.status, 303);
+  assert.match(String(response.headers.get('location')), /^\/world\?task=[0-9a-f-]{36}&e=db$/);
+});
