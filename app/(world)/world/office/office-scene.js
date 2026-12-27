@@ -1111,10 +1111,12 @@ export function createOfficeScene(canvas, options) {
     const { x0, x1, z0, z1 } = MEETING;
     const cx = (x0 + x1) / 2;
     const cz = (z0 + z1) / 2;
-    const tableX = cx - 0.25;
-    const tableZ = cz + 0.35;
+    /* the table runs away from the glass, not across it, so the room reads
+       down its length from the floor camera instead of edge-on */
+    const tableX = x0 + 2.9;
+    const tableZ = cz + 0.4;
     const tW = 1.55;
-    const tL = 4.4;
+    const tL = 4.0;
 
     /* the walls that are not glass */
     const boardWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, ROOM.h, z1 - z0), MAT.stone);
@@ -1199,24 +1201,24 @@ export function createOfficeScene(canvas, options) {
     g.add(tvBar);
 
     /* the table: walnut on a black spine, a cable tray, 4.4 m of it */
-    const top = new THREE.Mesh(new THREE.BoxGeometry(tW, 0.07, tL), MAT.wood);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(tL, 0.07, tW), MAT.wood);
     top.position.set(tableX, 0.74, tableZ);
     top.castShadow = true;
     top.receiveShadow = true;
     g.add(top);
-    const underTop = new THREE.Mesh(new THREE.BoxGeometry(tW - 0.08, 0.05, tL - 0.08), MAT.blackMetal);
+    const underTop = new THREE.Mesh(new THREE.BoxGeometry(tL - 0.08, 0.05, tW - 0.08), MAT.blackMetal);
     underTop.position.set(tableX, 0.69, tableZ);
     g.add(underTop);
-    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.66, tL - 0.9), MAT.blackMetal);
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(tL - 0.9, 0.66, 0.26), MAT.blackMetal);
     spine.position.set(tableX, 0.35, tableZ);
     g.add(spine);
     [-1, 1].forEach(function (side) {
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.14), MAT.blackMetal);
-      foot.position.set(tableX, 0.03, tableZ + side * (tL / 2 - 0.75));
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.9), MAT.blackMetal);
+      foot.position.set(tableX + side * (tL / 2 - 0.75), 0.03, tableZ);
       g.add(foot);
     });
     /* a tray of power and ports in the middle of the table */
-    const tray2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.012, 0.7), MAT.plastic);
+    const tray2 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.012, 0.22), MAT.plastic);
     tray2.position.set(tableX, 0.777, tableZ);
     g.add(tray2);
 
@@ -1224,37 +1226,41 @@ export function createOfficeScene(canvas, options) {
     [-1, 1].forEach(function (side) {
       [-1.35, 0, 1.35].forEach(function (offset) {
         const chair = buildMeetingChair();
-        chair.position.set(tableX + side * (tW / 2 + 0.42), 0, tableZ + offset);
-        chair.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        chair.position.set(tableX + offset, 0, tableZ + side * (tW / 2 + 0.42));
+        chair.rotation.y = side > 0 ? Math.PI : 0;
         g.add(chair);
       });
     });
     [-1, 1].forEach(function (end) {
       const chair = buildMeetingChair();
-      chair.position.set(tableX, 0, tableZ + end * (tL / 2 + 0.5));
-      chair.rotation.y = end > 0 ? Math.PI : 0;
+      chair.position.set(tableX + end * (tL / 2 + 0.5), 0, tableZ);
+      chair.rotation.y = end > 0 ? -Math.PI / 2 : Math.PI / 2;
       g.add(chair);
     });
 
     /* the pendants: three warm bars over the table, on cables */
     [-1.35, 0, 1.35].forEach(function (offset) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 1.15), MAT.blackMetal);
-      bar.position.set(tableX, 2.28, tableZ + offset);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.09, 0.13), MAT.blackMetal);
+      bar.position.set(tableX + offset, 2.28, tableZ);
       g.add(bar);
-      const glowBar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.012, 1.05), LED_WARM);
-      glowBar.position.set(tableX, 2.23, tableZ + offset);
+      const glowBar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.012, 0.09), LED_WARM);
+      glowBar.position.set(tableX + offset, 2.23, tableZ);
       g.add(glowBar);
       [-0.42, 0.42].forEach(function (end) {
         const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1.66, 6), MAT.blackMetal);
-        cable.position.set(tableX, 3.11, tableZ + offset + end);
+        cable.position.set(tableX + offset + end, 3.11, tableZ);
         g.add(cable);
       });
     });
 
     /* the light the room actually gets: one soft warm point over the table */
-    const lamp = new THREE.PointLight(0xffd9b0, 1.5, 16, 2);
+    const lamp = new THREE.PointLight(0xffd9b0, 2.4, 17, 2);
     lamp.position.set(tableX, 2.6, tableZ);
     g.add(lamp);
+    /* a second one at the far end, so the room is not lit from one side only */
+    const lampFar = new THREE.PointLight(0xffe3c4, 1.2, 12, 2);
+    lampFar.position.set(tableX + 1.6, 2.4, tableZ);
+    g.add(lampFar);
 
     /* a cove along the board wall, and downlights in the soffit */
     const cove = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, z1 - z0 - 1.6), LED_COOL);
@@ -1269,7 +1275,7 @@ export function createOfficeScene(canvas, options) {
 
     /* a rug under the table, a credenza, a plant in the corner */
     const rug = new THREE.Mesh(
-      new THREE.PlaneGeometry(tW + 2.2, tL + 1.2),
+      new THREE.PlaneGeometry(tL + 1.2, tW + 2.2),
       keep(new THREE.MeshStandardMaterial({ color: 0x1a1f2a, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.2 })),
     );
     rug.rotation.x = -Math.PI / 2;
