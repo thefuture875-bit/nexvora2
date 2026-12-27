@@ -75,7 +75,7 @@ const MEETING_DOOR = { z: 0.4, w: 1.4 };
 
 const CHAIR_OFFSET = 0.82;
 const SEAT_Y = 0.46;
-const BASE_DIST = 11.4;
+const BASE_DIST = 11.9;
 const MIN_DIST = 6;
 const MAX_DIST = 28;
 
@@ -654,7 +654,7 @@ export function createOfficeScene(canvas, options) {
   /* The floor is wider now: MY's office on the left, the meeting room on the
      right. The room camera sits back and centres between them. */
   const target = new THREE.Vector3(0.5, 1.7, 0.3);
-  const cam = { az: 0.28, el: 0.19, dist: 11.4 };
+  const cam = { az: 0.22, el: 0.185, dist: 11.9 };
   const target0 = target.clone();
   const camGoal = { target: target.clone(), dist: null, el: null };
 
@@ -2909,6 +2909,23 @@ export function createOfficeScene(canvas, options) {
         camGoal.dist = BASE_DIST;
 camGoal.el = 0.17;
       }
+    },
+    /* Drop an external figure into the room at a point, scaled to human
+       height. Used by the still harness to stand a scanned person next to one
+       of ours; nothing in the app calls it. */
+    addFigure: function (object, x, z, ry) {
+      const box = new THREE.Box3().setFromObject(object);
+      const size = box.getSize(new THREE.Vector3());
+      const scale = size.y > 0.001 ? 1.76 / size.y : 1;
+      object.scale.setScalar(scale);
+      const box2 = new THREE.Box3().setFromObject(object);
+      object.position.set(x, -box2.min.y, z);
+      object.rotation.y = ry === undefined ? 0 : ry;
+      object.traverse(function (node) {
+        if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; }
+      });
+      scene.add(object);
+      return object;
     },
     /* A camera preset, for a still: the room, two desks side by side, the
        meeting room. Used by the screenshot harness and by the owner panel. */

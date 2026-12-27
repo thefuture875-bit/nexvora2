@@ -269,6 +269,40 @@ export function createPost(renderer, scene, camera, options) {
   const gamma = new ShaderPass(GammaCorrectionShader);
   composer.addPass(gamma);
 
+  /* The last thing a camera does: a little contrast, a little vignette, so the
+     frame has a centre of attention instead of being evenly lit to the corners. */
+  const gradePass = new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null },
+      contrast: { value: 1.1 },
+      lift: { value: -0.01 },
+      vignette: { value: 0.42 },
+    },
+    vertexShader: [
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vUv = uv;',
+      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      '}',
+    ].join('\n'),
+    fragmentShader: [
+      'uniform sampler2D tDiffuse;',
+      'uniform float contrast;',
+      'uniform float lift;',
+      'uniform float vignette;',
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vec4 c = texture2D(tDiffuse, vUv);',
+      '  vec3 rgb = (c.rgb - 0.5) * contrast + 0.5 + lift;',
+      '  float d = distance(vUv, vec2(0.5));',
+      '  float v = smoothstep(0.92, 0.28, d);',
+      '  rgb *= mix(1.0, v, vignette);',
+      '  gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), c.a);',
+      '}',
+    ].join('\n'),
+  });
+  composer.addPass(gradePass);
+
   let quality = 'high';
 
   function setQuality(next) {
