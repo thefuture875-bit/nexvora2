@@ -51,6 +51,40 @@ const ceo = await world.getEmployeeBySlug('ceo');
 falling back to memory, so missing configuration shows up immediately instead of
 losing data on restart.
 
+## Owner sign-in and the console
+
+`/world` is the console: one form that creates a task and runs it, plus the last
+ten tasks and the attempts behind the selected one. `/world/login` is the way in.
+Both live inside `app/(world)/world`, so the marketing site never sees them.
+
+**The password is not in the database.** It lives as a scrypt hash in
+`WORLD_OWNER_PASSWORD_HASH`, and sessions are signed cookies with no server-side
+store. For a company of one that is the safer shape: a database dump, a leaked
+connection string or a stolen backup exposes tasks and costs, but not a login,
+and revoking every session is one environment change. It also means no user
+table, no password reset flow and no migration to get wrong. The tradeoff is
+that adding a second owner later needs a real user store; that is a later
+commit, not something to guess at now.
+
+```sh
+node --experimental-strip-types scripts/world-set-password.ts   # reads the password from stdin
+```
+
+prints `WORLD_OWNER_PASSWORD_HASH` and `WORLD_SESSION_SECRET` to paste into the
+Vercel project, then redeploy. `--check` tests a password against the hash.
+
+What the cookie is: `world_session=v1.<expiry>.<hmac>`, signed with
+`WORLD_SESSION_SECRET`, `HttpOnly`, `SameSite=Lax`, `Secure` when served over
+https, and valid for `WORLD_SESSION_HOURS` (default 168). A missing, malformed,
+tampered or expired cookie is refused; the guard is `requireSession` and every
+page and route runs it. Five wrong passwords from one address block that address
+for fifteen minutes, per server instance.
+
+The console speaks English and Arabic. The language is a cookie (`world_lang`),
+set by the switch in the bar, so URLs stay stable; the layout sets `lang` and
+`dir` from it and every rule in `world.css` uses logical properties, so Arabic
+mirrors without a second stylesheet.
+
 ## The gateway
 
 `callModel({employee, task, request}, deps)` walks the employee's model chain:
