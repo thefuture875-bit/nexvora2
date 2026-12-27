@@ -386,3 +386,15 @@
     max-height: 62%;
   }
 }
+
+/* A vignette over the room: the corners fall away, the floor reads as a lit
+   room rather than a bright rectangle. Pointer-events stay off so the room
+   underneath still takes the drag. */
+.office-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 50% 45%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.55) 100%);
+}
