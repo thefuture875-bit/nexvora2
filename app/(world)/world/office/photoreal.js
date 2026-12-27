@@ -212,8 +212,12 @@ export function loadEnvironment(renderer, scene, options) {
         if (opts.background) {
           /* The city, seen through the glass: the real photograph, not a
              painted skyline. */
+          /* the panorama is a dusk photograph: its sky is far brighter than
+             the room and showed as a pale band above the skyline through the
+             glass. Dimmed, it reads as night, and the city geometry carries
+             the skyline anyway. */
           scene.background = texture;
-          scene.backgroundIntensity = 0.55;
+          scene.backgroundIntensity = 0.22;
         }
         resolve(env);
       },
