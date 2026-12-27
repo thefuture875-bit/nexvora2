@@ -187,3 +187,27 @@ exactly there, inventing five people the company did not have.
 
 The tables are prefixed `world_` so they can share a database with anything the
 site adds later.
+
+## The office
+
+`/world/office` is the floor: eight desks, one per employee, drawn with Three.js
+(`app/(world)/world/office/`). The room holds no state of its own. `lib/world/office.ts`
+turns `world_tasks` and `world_llm_calls` into one record per person, the page
+draws the first frame on the server, and `GET /api/world/office` returns the same
+record every four seconds so the room can reconcile.
+
+| File | What it is |
+| --- | --- |
+| `office.ts` | `buildOfficeView` (rows to one state per person), `stateForTask` (the rules), `loadOfficeState` (a failed read becomes a page state). |
+| `failures.ts` | The seven database failures, with the words both world screens use. |
+| `app/(world)/world/office/office-scene.js` | The view layer: room, desks, characters, walking, selection. One input: `apply({ id: { state, label } })`. |
+| `app/(world)/world/office/OfficeRoom.tsx` | Polls the route, feeds the scene, draws the dock and the panel. |
+| `app/(world)/world/office/roster.ts` | Who wears what colour, and the Arabic job titles. |
+
+The states are `idle`, `thinking`, `working`, `done` and `failed`. `thinking` is a
+queued task or a running one with no answer recorded yet; `working` is a running
+task with at least one attempt already back; `done` and `failed` last two minutes
+after a run finishes, then the character sits back down. A running task nobody
+has touched for ten minutes is treated as abandoned and shown as `idle`, because
+a serverless instance can die mid-run. Nothing in the room moves without a row
+behind it, and there is no demo loop.

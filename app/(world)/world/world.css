@@ -27,6 +27,7 @@ h1,h2,h3{margin:0;font-family:var(--font-display),sans-serif;letter-spacing:-.03
 .world-ar{font-family:var(--font-arabic),var(--font-body),system-ui,sans-serif}
 .world-ar h1,.world-ar h2,.world-ar h3{font-family:var(--font-arabic),var(--font-display),sans-serif;letter-spacing:0}
 .world-inline{margin:0;display:flex;align-items:center}
+.world-nav{text-decoration:none;white-space:nowrap}
 .world-spacer{flex:1 1 auto}
 .world-bar .world-phase{margin-inline-start:auto}
 .world-ghost{background:transparent;border:1px solid var(--w-line);border-radius:999px;padding:6px 14px;color:var(--w-silver);font:500 .78rem var(--font-body),sans-serif;cursor:pointer;transition:border-color .15s,color .15s}
