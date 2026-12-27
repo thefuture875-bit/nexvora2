@@ -1,0 +1,14 @@
+/**
+ * Public surface of the world data layer. Everything outside `lib/world`
+ * imports from here, and nothing outside it imports a database driver.
+ */
+export * from './types.ts';
+export * from './errors.ts';
+export * from './lifecycle.ts';
+export { MemoryWorldRepository } from './repository-memory.ts';
+export { PostgresWorldRepository, createPostgresRepository } from './repository-postgres.ts';
+export type { WorldRepository } from './repository.ts';
+export { SEED_EMPLOYEES, seedEmployees, seedProblems } from './seed.ts';
+export { planMigrations, readMigrations, runMigrations } from './migrate.ts';
+export type { Migration, MigrationClient } from './migrate.ts';
+export { databaseUrlFromEnv, createRepositoryFromEnv } from './env.ts';
