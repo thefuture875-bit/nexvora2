@@ -57,6 +57,11 @@ export function withinBudget(monthlyBudgetUsd: number, spentUsd: number): boolea
   return spentUsd < monthlyBudgetUsd;
 }
 
+/** Midnight UTC on the first of the month `at` falls in, the window the budget covers. */
+export function monthStart(at: Date): Date {
+  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1, 0, 0, 0, 0));
+}
+
 /** Lowercase, hyphenated, no leading or trailing separators. */
 export function normalizeSlug(value: string): string {
   return value

@@ -29,7 +29,7 @@ export const SEED_EMPLOYEES: readonly NewEmployee[] = [
     model: 'gemini-flash-latest',
     temperature: 0.4,
     maxOutputTokens: 4000,
-    fallbackChain: [{ provider: 'gemini', model: 'gemini-flash-lite-latest' }],
+    fallbackChain: [{ provider: 'gemini', model: 'gemini-3.5-flash-lite' }],
     monthlyBudgetUsd: 5,
     status: 'active',
   },
