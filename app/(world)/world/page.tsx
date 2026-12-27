@@ -1,8 +1,9 @@
+import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SESSION_COOKIE, authConfigFromEnv, verifySession } from '@/lib/world/auth';
 import { loadConsoleState } from '@/lib/world/console';
-import type { ConsoleFailureKind } from '@/lib/world/diagnostics';
+import { FAILURE_COPY } from '@/lib/world/failures';
 import { LANG_COOKIE, formatNumber, formatUsd, otherLang, parseLang, statusLabel, t, type WorldKey } from '@/lib/world/i18n';
 import { sharedRepository } from '@/lib/world/server';
 
@@ -11,17 +12,6 @@ const ERRORS: Record<string, WorldKey> = {
   nodb: 'noDatabase',
   noemployee: 'noEmployee',
   db: 'dbWriteFailed',
-};
-
-/** One heading and one plain sentence per reason the database read can fail. */
-const FAILURES: Record<ConsoleFailureKind, { title: WorldKey; body: WorldKey }> = {
-  bad_url: { title: 'dbBadUrlTitle', body: 'dbBadUrlBody' },
-  unreachable: { title: 'dbUnreachableTitle', body: 'dbUnreachableBody' },
-  auth: { title: 'dbAuthTitle', body: 'dbAuthBody' },
-  missing_database: { title: 'dbMissingDatabaseTitle', body: 'dbMissingDatabaseBody' },
-  missing_tables: { title: 'dbMissingTablesTitle', body: 'dbMissingTablesBody' },
-  outdated_schema: { title: 'dbOutdatedSchemaTitle', body: 'dbOutdatedSchemaBody' },
-  unknown: { title: 'dbUnknownTitle', body: 'dbUnknownBody' },
 };
 
 export default async function WorldPage({ searchParams }: { searchParams: Promise<{ task?: string; e?: string }> }) {
@@ -43,6 +33,7 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
       <header className="world-bar">
         <span className="world-mark" aria-hidden="true">N</span>
         <span className="world-title">{t(lang, 'brand')}</span>
+        <Link className="world-ghost world-nav" href="/world/office">{t(lang, 'office')}</Link>
         <span className="world-phase">{t(lang, 'phase')}</span>
         <form className="world-inline" action="/api/world/lang" method="post">
           <input type="hidden" name="to" value={otherLang(lang)} />
@@ -68,8 +59,8 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
 
         {state.status === 'failed' ? (
           <section className="world-panel world-wide" role="alert">
-            <h2>{t(lang, FAILURES[state.failure.kind].title)}</h2>
-            <p className="world-note">{t(lang, FAILURES[state.failure.kind].body)}</p>
+            <h2>{t(lang, FAILURE_COPY[state.failure.kind].title)}</h2>
+            <p className="world-note">{t(lang, FAILURE_COPY[state.failure.kind].body)}</p>
             <dl className="world-facts">
               {state.failure.target ? (
                 <div><dt>{t(lang, 'databaseTarget')}</dt><dd dir="ltr">{state.failure.target}</dd></div>
