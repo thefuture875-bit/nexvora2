@@ -21,6 +21,7 @@
 
 import * as THREE from 'three';
 import { lookFor } from './roster.ts';
+import { createPost, loadEnvironment, loadSurfaces, applySurfaces } from './photoreal.js';
 
 /* ---------------------------------------------------------------- states */
 /* Colours are the console's, plus one for a run that ended badly: a green
@@ -74,7 +75,7 @@ const MEETING_DOOR = { z: 0.4, w: 1.4 };
 
 const CHAIR_OFFSET = 0.82;
 const SEAT_Y = 0.46;
-const BASE_DIST = 12.7;
+const BASE_DIST = 11.8;
 const MIN_DIST = 6;
 const MAX_DIST = 28;
 
@@ -643,17 +644,17 @@ export function createOfficeScene(canvas, options) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.22;
+  renderer.toneMappingExposure = 1.06;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05070b);
   scene.fog = new THREE.FogExp2(0x080c14, 0.006);
 
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 400);
   /* The floor is wider now: MY's office on the left, the meeting room on the
      right. The room camera sits back and centres between them. */
-  const target = new THREE.Vector3(2.1, 0.95, 0.5);
-  const cam = { az: 0.02, el: 0.155, dist: 12.7 };
+  const target = new THREE.Vector3(2.1, 1.22, 0.3);
+  const cam = { az: 0.02, el: 0.105, dist: 11.8 };
   const target0 = target.clone();
   const camGoal = { target: target.clone(), dist: null, el: null };
 
@@ -720,6 +721,11 @@ export function createOfficeScene(canvas, options) {
 
   scene.environment = keep(buildEnvironment());
 
+  /* The pipeline that turns a lit room into a photograph: ACES, ambient
+     occlusion, bloom on the emissives, a shallow depth of field. */
+  const post = createPost(renderer, scene, camera, { focus: BASE_DIST });
+  keep({ dispose: function () { post.dispose(); } });
+
   /* ------------------------------------------------------------ materials */
   const TEX = {
     wood: keep(woodMap()),
@@ -774,6 +780,14 @@ export function createOfficeScene(canvas, options) {
     leafLight: keep(new THREE.MeshStandardMaterial({ color: 0x2c6b44, roughness: 0.68, metalness: 0.0, side: THREE.DoubleSide, envMapIntensity: 0.5 })),
     soil: keep(new THREE.MeshStandardMaterial({ color: 0x241d16, roughness: 1.0 })),
   };
+
+  /* Real surfaces and a real sky arrive after the first frame. Until they do,
+     the procedural maps above are what the room draws, so nothing waits on a
+     download and nothing breaks if one fails. */
+  loadSurfaces(renderer)
+    .then(function (surfaces) { applySurfaces(MAT, surfaces, renderer); })
+    .catch(function () {});
+  loadEnvironment(renderer, scene, { background: true }).catch(function () {});
 
   /* A lit strip: emissive, and bright enough that ACES tone mapping still reads
      it as a light source rather than a white box. */
@@ -2556,6 +2570,7 @@ export function createOfficeScene(canvas, options) {
           keyLight.castShadow = false;
           renderer.setPixelRatio(1);
           renderer.shadowMap.enabled = false;
+          post.setQuality('low');
         }
         perfDone = true;
       }
@@ -2655,7 +2670,8 @@ export function createOfficeScene(canvas, options) {
       ch.bubble.visible = ch.bubble.material.opacity > 0.03;
     });
 
-    renderer.render(scene, camera);
+    post.setFocus(camera.position.distanceTo(target));
+    post.render();
   }
 
   /* -------------------------------------------------------------- resize */
@@ -2666,6 +2682,8 @@ export function createOfficeScene(canvas, options) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    const dpr = renderer.getPixelRatio();
+    post.setSize(Math.round(w * dpr), Math.round(h * dpr));
     /* keep the whole floor in frame on a narrow window */
     cam.dist = BASE_DIST * Math.max(1, Math.min(1.9, 1.55 / camera.aspect));
     placeCamera();
@@ -2738,7 +2756,7 @@ export function createOfficeScene(canvas, options) {
       } else {
         camGoal.target.set(target0.x, target0.y, target0.z);
         camGoal.dist = BASE_DIST;
-        camGoal.el = 0.155;
+        camGoal.el = 0.105;
       }
     },
     resize: resize,
