@@ -1023,6 +1023,22 @@ export function createOfficeScene(canvas, options) {
       g.add(strip);
     });
 
+    /* three long slots across the ceiling: at 7.2m the lid is a dark band in
+       every frame unless something is lighting it */
+    [-4.2, 0.2, 4.4].forEach(function (z) {
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.05, 0.1), LED_WHITE);
+      slot.position.set(0, ROOM.h - 0.04, z);
+      g.add(slot);
+      const glow = new THREE.Mesh(
+        new THREE.BoxGeometry(12.5, 0.02, 0.6),
+        keep(new THREE.MeshBasicMaterial({
+          color: 0xbfd8ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false,
+        })),
+      );
+      glow.position.set(0, ROOM.h - 0.06, z);
+      g.add(glow);
+    });
+
     /* recessed downlights over the aisles */
     for (let i = 0; i < 4; i++) {
       [-1, 1].forEach(function (side) {
