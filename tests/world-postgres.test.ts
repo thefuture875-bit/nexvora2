@@ -25,11 +25,11 @@ const employeeRow = {
   name: 'NEXVORA CEO',
   role: 'Chief Executive Officer',
   system_prompt: 'be useful',
-  provider: 'anthropic',
-  model: 'claude-sonnet-5-6',
+  provider: 'gemini',
+  model: 'gemini-flash-latest',
   temperature: '0.40',
   max_output_tokens: 4000,
-  fallback_chain: [{ provider: 'anthropic', model: 'claude-haiku-5-5' }],
+  fallback_chain: [{ provider: 'gemini', model: 'gemini-flash-lite-latest' }],
   monthly_budget_usd: '5.0000',
   status: 'active',
   created_at: new Date('2026-12-27T00:00:00.000Z'),
@@ -59,7 +59,7 @@ test('rows coming out of pg map onto the domain types', () => {
   assert.equal(employee.monthlyBudgetUsd, 5);
   assert.equal(employee.temperature, 0.4);
   assert.equal(employee.createdAt, '2026-12-27T00:00:00.000Z');
-  assert.deepEqual(employee.fallbackChain, [{ provider: 'anthropic', model: 'claude-haiku-5-5' }]);
+  assert.deepEqual(employee.fallbackChain, [{ provider: 'gemini', model: 'gemini-flash-lite-latest' }]);
 
   const task = toTask(taskRow);
   assert.deepEqual(task.input, { week: 1 });
@@ -70,8 +70,8 @@ test('rows coming out of pg map onto the domain types', () => {
     id: 'c1',
     task_id: taskRow.id,
     employee_id: employeeRow.id,
-    provider: 'anthropic',
-    model: 'claude-sonnet-5-6',
+    provider: 'gemini',
+    model: 'gemini-flash-latest',
     attempt: 2,
     tokens_in: 1000,
     cached_tokens: 250,
@@ -98,8 +98,8 @@ test('creating an employee sends the normalised values in column order', async (
     'NEXVORA CEO',
     'Chief Executive Officer',
     SEED_EMPLOYEES[0].systemPrompt,
-    'anthropic',
-    'claude-sonnet-5-6',
+    'gemini',
+    'gemini-flash-latest',
     0.4,
     4000,
     JSON.stringify(SEED_EMPLOYEES[0].fallbackChain),

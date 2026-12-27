@@ -13,8 +13,8 @@ const ceo = async (r: MemoryWorldRepository = repo()) => {
 const call = (over: Partial<NewLlmCall> = {}): NewLlmCall => ({
   taskId: 'missing',
   employeeId: 'missing',
-  provider: 'anthropic',
-  model: 'claude-sonnet-5-6',
+  provider: 'gemini',
+  model: 'gemini-flash-latest',
   attempt: 1,
   tokensIn: 1000,
   cachedTokens: 0,

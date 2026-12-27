@@ -60,7 +60,9 @@ test('the seed CEO is a valid employee', () => {
   assert.equal(SEED_EMPLOYEES.length, 1);
   assert.deepEqual(employeeProblems(SEED_EMPLOYEES[0]), []);
   assert.equal(SEED_EMPLOYEES[0].slug, 'ceo');
-  assert.equal(SEED_EMPLOYEES[0].provider, 'anthropic');
+  assert.equal(SEED_EMPLOYEES[0].provider, 'gemini');
+  assert.equal(SEED_EMPLOYEES[0].model, 'gemini-flash-latest');
+  assert.deepEqual(SEED_EMPLOYEES[0].fallbackChain, [{ provider: 'gemini', model: 'gemini-flash-lite-latest' }]);
   assert.ok(SEED_EMPLOYEES[0].systemPrompt.length > 100);
 });
 
