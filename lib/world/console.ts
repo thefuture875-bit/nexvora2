@@ -1,4 +1,5 @@
 import { authConfigFromEnv, callerKey, createSession, LoginThrottle, requireSession, SESSION_COOKIE, verifyPassword, type AuthConfig } from './auth.ts';
+import { classifyDatabaseError, databaseTarget, redactCredentials, type ConsoleFailure } from './diagnostics.ts';
 import { parseLang, type WorldLang } from './i18n.ts';
 import type { WorldRepository } from './repository.ts';
 import { runTask } from './run-task.ts';
@@ -18,6 +19,7 @@ export type ConsoleDeps = {
   fetch?: typeof fetch;
   env?: Record<string, string | undefined>;
   timeoutMs?: number;
+  log?: (line: string) => void;
 };
 
 export type ConsoleView = {
@@ -104,18 +106,28 @@ export async function handleCreateTask(request: Request, deps: ConsoleDeps): Pro
   const brief = (values.brief ?? '').trim().slice(0, MAX_BRIEF);
   if (!title || !brief) return seeOther(`${WORLD_HOME}?e=invalid`);
 
-  const employee = (await deps.repository.listEmployees()).find((entry) => entry.status === 'active');
-  if (!employee) return seeOther(`${WORLD_HOME}?e=noemployee`);
-
-  const task = await deps.repository.createTask({ employeeId: employee.id, title, brief });
-  const outcome = await runTask(task.id, {
-    repository: deps.repository,
-    fetch: deps.fetch ?? globalThis.fetch,
-    env: deps.env,
-    now: deps.now,
-    timeoutMs: deps.timeoutMs,
-  });
-  return seeOther(`${WORLD_HOME}?task=${encodeURIComponent(outcome.task?.id ?? task.id)}`);
+  // A database that refuses the read or the write is the same class of problem: the
+  // owner gets a page that says so, never a 500 with nothing in it.
+  let task: Task | null = null;
+  try {
+    const employee = (await deps.repository.listEmployees()).find((entry) => entry.status === 'active');
+    if (!employee) return seeOther(`${WORLD_HOME}?e=noemployee`);
+    task = await deps.repository.createTask({ employeeId: employee.id, title, brief });
+    const outcome = await runTask(task.id, {
+      repository: deps.repository,
+      fetch: deps.fetch ?? globalThis.fetch,
+      env: deps.env,
+      now: deps.now,
+      timeoutMs: deps.timeoutMs,
+    });
+    return seeOther(`${WORLD_HOME}?task=${encodeURIComponent(outcome.task?.id ?? task.id)}`);
+  } catch (error) {
+    const failure = classifyDatabaseError(error, databaseTarget(deps.env ?? process.env));
+    (deps.log ?? ((line: string) => console.error(line)))(
+      `[world] task not written: kind=${failure.kind} code=${failure.code ?? 'none'} target=${failure.target ?? 'unknown'} :: ${failure.detail}`,
+    );
+    return seeOther(task ? `${WORLD_HOME}?task=${encodeURIComponent(task.id)}&e=db` : `${WORLD_HOME}?e=db`);
+  }
 }
 
 /** Everything the console page draws, assembled in one place so it can be tested without a browser. */
@@ -129,6 +141,47 @@ export async function loadConsole(
   const calls = selected ? await repository.listLlmCalls(selected.id) : [];
   const employees = await repository.listEmployees();
   return { lang, tasks, employees, selected, calls };
+}
+
+/** What the page draws: the console, the "no database" state, or the reason the read failed. */
+export type ConsoleState =
+  | { status: 'ready'; view: ConsoleView }
+  | { status: 'no_database' }
+  | { status: 'failed'; failure: ConsoleFailure };
+
+export type ConsoleStateOptions = {
+  taskId?: string | null;
+  lang?: string | null;
+  /** A thunk, because building the repository can throw too (an unreadable connection string). */
+  repository: () => WorldRepository | null;
+  env?: Record<string, string | undefined>;
+  log?: (line: string) => void;
+};
+
+/**
+ * The console state, with a failed read turned into something the page can draw.
+ *
+ * The alternative, which this replaces, is what the owner saw in production: a
+ * thrown query error inside a server component becomes a 500 with a digest and
+ * no explanation. The reason goes to the deployment log with its code, and the
+ * page says the same thing in plain words in both languages.
+ */
+export async function loadConsoleState(options: ConsoleStateOptions): Promise<ConsoleState> {
+  const env = options.env ?? process.env;
+  const target = databaseTarget(env);
+  try {
+    const repository = options.repository();
+    if (!repository) return { status: 'no_database' };
+    const view = await loadConsole(repository, { taskId: options.taskId, lang: options.lang });
+    return { status: 'ready', view };
+  } catch (error) {
+    const failure = classifyDatabaseError(error, target);
+    const stack = error instanceof Error && error.stack ? `\n${redactCredentials(error.stack)}` : '';
+    (options.log ?? ((line: string) => console.error(line)))(
+      `[world] console could not read the database: kind=${failure.kind} code=${failure.code ?? 'none'} target=${failure.target ?? 'unknown'} :: ${failure.detail}${stack}`,
+    );
+    return { status: 'failed', failure };
+  }
 }
 
 /** The page's dependency bundle from the environment, so a route or page needs one line. */

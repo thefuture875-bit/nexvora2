@@ -1,7 +1,8 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SESSION_COOKIE, authConfigFromEnv, verifySession } from '@/lib/world/auth';
-import { loadConsole } from '@/lib/world/console';
+import { loadConsoleState } from '@/lib/world/console';
+import type { ConsoleFailureKind } from '@/lib/world/diagnostics';
 import { LANG_COOKIE, formatNumber, formatUsd, otherLang, parseLang, statusLabel, t, type WorldKey } from '@/lib/world/i18n';
 import { sharedRepository } from '@/lib/world/server';
 
@@ -9,6 +10,18 @@ const ERRORS: Record<string, WorldKey> = {
   invalid: 'invalidInput',
   nodb: 'noDatabase',
   noemployee: 'noEmployee',
+  db: 'dbWriteFailed',
+};
+
+/** One heading and one plain sentence per reason the database read can fail. */
+const FAILURES: Record<ConsoleFailureKind, { title: WorldKey; body: WorldKey }> = {
+  bad_url: { title: 'dbBadUrlTitle', body: 'dbBadUrlBody' },
+  unreachable: { title: 'dbUnreachableTitle', body: 'dbUnreachableBody' },
+  auth: { title: 'dbAuthTitle', body: 'dbAuthBody' },
+  missing_database: { title: 'dbMissingDatabaseTitle', body: 'dbMissingDatabaseBody' },
+  missing_tables: { title: 'dbMissingTablesTitle', body: 'dbMissingTablesBody' },
+  outdated_schema: { title: 'dbOutdatedSchemaTitle', body: 'dbOutdatedSchemaBody' },
+  unknown: { title: 'dbUnknownTitle', body: 'dbUnknownBody' },
 };
 
 export default async function WorldPage({ searchParams }: { searchParams: Promise<{ task?: string; e?: string }> }) {
@@ -19,8 +32,9 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
   const session = verifySession(jar.get(SESSION_COOKIE)?.value, { secret: auth.sessionSecret ?? '' });
   if (!session.valid) redirect('/world/login');
 
-  const repository = sharedRepository();
-  const view = repository ? await loadConsole(repository, { taskId: params.task, lang }) : null;
+  // A database that cannot be read is a state this page draws, not an exception it throws.
+  const state = await loadConsoleState({ taskId: params.task, lang, repository: () => sharedRepository() });
+  const view = state.status === 'ready' ? state.view : null;
   const message = params.e ? ERRORS[params.e] : undefined;
   const employeeName = new Map((view?.employees ?? []).map((employee) => [employee.id, employee.name]));
 
@@ -48,9 +62,27 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
 
         {message ? <p className="world-alert" role="alert">{t(lang, message)}</p> : null}
 
-        {!view ? (
+        {state.status === 'no_database' ? (
           <p className="world-panel world-empty">{t(lang, 'noDatabase')}</p>
-        ) : (
+        ) : null}
+
+        {state.status === 'failed' ? (
+          <section className="world-panel world-wide" role="alert">
+            <h2>{t(lang, FAILURES[state.failure.kind].title)}</h2>
+            <p className="world-note">{t(lang, FAILURES[state.failure.kind].body)}</p>
+            <dl className="world-facts">
+              {state.failure.target ? (
+                <div><dt>{t(lang, 'databaseTarget')}</dt><dd dir="ltr">{state.failure.target}</dd></div>
+              ) : null}
+              {state.failure.code ? (
+                <div><dt>{t(lang, 'errorCode')}</dt><dd dir="ltr">{state.failure.code}</dd></div>
+              ) : null}
+            </dl>
+            <p className="world-empty">{t(lang, 'failureLogHint')}</p>
+          </section>
+        ) : null}
+
+        {view ? (
           <div className="world-grid">
             <section className="world-panel">
               <h2>{t(lang, 'newTask')}</h2>
@@ -135,7 +167,7 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
               </section>
             ) : null}
           </div>
-        )}
+        ) : null}
       </div>
     </main>
   );

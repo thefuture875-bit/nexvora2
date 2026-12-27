@@ -42,6 +42,31 @@ const en = {
   noDatabase: 'No database is connected yet. Set WORLD_DATABASE_URL, then run scripts/world-migrate.ts.',
   noEmployee: 'There is no active employee. Run scripts/world-migrate.ts to seed the CEO.',
   invalidInput: 'A title and a brief are both required.',
+  dbWriteFailed: 'The task was not created. The database refused the request; the panel above says why.',
+  databaseTarget: 'Database',
+  errorCode: 'Error code',
+  failureLogHint: 'The full error is in the deployment log under this code.',
+  dbBadUrlTitle: 'The connection string is not an address the console can read.',
+  dbBadUrlBody:
+    'WORLD_DATABASE_URL is set, but it is not a Postgres URL the driver accepts. Copy it again from Neon (Connect, then the string that starts with postgresql://), paste it whole with no quotes and no spaces, then redeploy.',
+  dbUnreachableTitle: 'The console cannot reach its database.',
+  dbUnreachableBody:
+    'The address is set, but nothing answered. The database may be paused, the host may be wrong, or the network may refuse the connection. Nothing was lost: no task was written and nothing was spent.',
+  dbAuthTitle: 'The database refused the credentials.',
+  dbAuthBody:
+    'The host answered and rejected the user or the password in the connection string. Copy the string again from Neon and redeploy.',
+  dbMissingDatabaseTitle: 'The database named in the connection string does not exist.',
+  dbMissingDatabaseBody:
+    'The host answered, but it has no database with that name. Check which Neon project and branch the string came from.',
+  dbMissingTablesTitle: 'The database is reachable, but the world tables are not in it.',
+  dbMissingTablesBody:
+    'The connection works, so this is a different database than the one the migrations ran against. Either point WORLD_DATABASE_URL at the migrated database, or run scripts/world-migrate.ts against this one.',
+  dbOutdatedSchemaTitle: 'The database is behind the code.',
+  dbOutdatedSchemaBody:
+    'The tables are there, but a column the console reads is missing. Run scripts/world-migrate.ts against this database, then reload.',
+  dbUnknownTitle: 'The console could not read its database.',
+  dbUnknownBody:
+    'The database answered with an error the console does not recognise. The code and the full message are in the deployment log.',
   runFailed: 'That run did not finish. The reason is below.',
   status: 'Status',
   cost: 'Cost',
@@ -87,6 +112,31 @@ const ar: Record<WorldKey, string> = {
   noDatabase: 'لا توجد قاعدة بيانات بعد. عيّن WORLD_DATABASE_URL ثم شغّل scripts/world-migrate.ts.',
   noEmployee: 'لا يوجد موظف نشط. شغّل scripts/world-migrate.ts لتهيئة الرئيس التنفيذي.',
   invalidInput: 'العنوان والموجز مطلوبان معًا.',
+  dbWriteFailed: 'لم تُنشأ المهمة. قاعدة البيانات رفضت الطلب، واللوحة فوق توضح السبب.',
+  databaseTarget: 'قاعدة البيانات',
+  errorCode: 'رمز الخطأ',
+  failureLogHint: 'الخطأ الكامل موجود في سجل النشر تحت هذا الرمز.',
+  dbBadUrlTitle: 'رابط الاتصال ليس عنوانًا تستطيع اللوحة قراءته.',
+  dbBadUrlBody:
+    'المتغير WORLD_DATABASE_URL مضبوط، لكنه ليس رابط Postgres يقبله البرنامج. انسخه مرة أخرى من Neon (Connect ثم الرابط الذي يبدأ بـ postgresql://) والصقه كاملًا بلا علامات اقتباس ولا مسافات، ثم أعد النشر.',
+  dbUnreachableTitle: 'اللوحة لا تصل إلى قاعدة البيانات.',
+  dbUnreachableBody:
+    'العنوان مضبوط لكن لا شيء ردّ عليه. قد تكون قاعدة البيانات متوقفة مؤقتًا، أو العنوان خطأ، أو الشبكة ترفض الاتصال. لم يضع شيء: لم تُكتب مهمة ولم يُصرف مال.',
+  dbAuthTitle: 'قاعدة البيانات رفضت بيانات الدخول.',
+  dbAuthBody:
+    'الخادم ردّ ورفض المستخدم أو كلمة المرور الموجودة في رابط الاتصال. انسخ الرابط من Neon مرة أخرى وأعد النشر.',
+  dbMissingDatabaseTitle: 'قاعدة البيانات المذكورة في الرابط غير موجودة.',
+  dbMissingDatabaseBody:
+    'الخادم ردّ لكن ليس فيه قاعدة بهذا الاسم. تحقق من مشروع Neon والفرع الذي جاء منه الرابط.',
+  dbMissingTablesTitle: 'قاعدة البيانات موجودة لكن جداول العالم ليست فيها.',
+  dbMissingTablesBody:
+    'الاتصال يعمل، إذًا هذه قاعدة بيانات أخرى غير التي شُغّلت عليها الترحيلات. إما أن توجّه WORLD_DATABASE_URL إلى القاعدة الصحيحة، أو تشغّل scripts/world-migrate.ts على هذه.',
+  dbOutdatedSchemaTitle: 'قاعدة البيانات أقدم من الكود.',
+  dbOutdatedSchemaBody:
+    'الجداول موجودة لكن عمودًا تقرأه اللوحة ناقص. شغّل scripts/world-migrate.ts على قاعدة البيانات هذه ثم أعد التحميل.',
+  dbUnknownTitle: 'اللوحة لم تستطع قراءة قاعدة بياناتها.',
+  dbUnknownBody:
+    'قاعدة البيانات ردّت بخطأ لا تعرفه اللوحة. الرمز والرسالة الكاملة في سجل النشر.',
   runFailed: 'لم تكتمل هذه المهمة. السبب أدناه.',
   status: 'الحالة',
   cost: 'التكلفة',
