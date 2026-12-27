@@ -14,7 +14,7 @@ const POLL_MS = 4000;
 type SceneHandle = {
   apply(entries: Record<string, { state: string; label: string }>): void;
   setLang(lang: WorldLang): void;
-  focus(id: string): void;
+  focus(id: string | null): void;
   resize(): void;
   dispose(): void;
 };
@@ -93,6 +93,12 @@ export default function OfficeRoom({ lang, initial }: { lang: WorldLang; initial
     }
     sceneRef.current?.apply(entries);
   }, [view]);
+
+  // A person on screen or in the dock is worth a closer look: the camera eases
+  // to them while their panel is open, and returns to the room when it closes.
+  useEffect(() => {
+    sceneRef.current?.focus(selectedId);
+  }, [selectedId]);
 
   useEffect(() => {
     let stopped = false;
