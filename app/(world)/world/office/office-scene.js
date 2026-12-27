@@ -644,7 +644,7 @@ export function createOfficeScene(canvas, options) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMappingExposure = 0.84;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05070b);
@@ -1040,6 +1040,15 @@ export function createOfficeScene(canvas, options) {
     mezSlab.receiveShadow = true;
     g.add(mezSlab);
 
+    /* a fascia under the open edges: without it the slab floats */
+    const mezFascia = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.42, 0.16), MAT.wallDark);
+    mezFascia.position.set((mez.x0 + mez.x1) / 2, mez.y - 0.21, mez.z1 - 0.08);
+    mezFascia.castShadow = true;
+    g.add(mezFascia);
+    const mezFasciaSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, mez.z1 - mez.z0), MAT.wallDark);
+    mezFasciaSide.position.set(mez.x0 + 0.08, mez.y - 0.21, (mez.z0 + mez.z1) / 2);
+    g.add(mezFasciaSide);
+
     /* the edge, lit, so the slab has a line instead of a lip */
     const mezEdge = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.05, 0.06), LED_WARM);
     mezEdge.position.set((mez.x0 + mez.x1) / 2, mez.y + 0.13, mez.z1 - 0.03);
@@ -1079,13 +1088,13 @@ export function createOfficeScene(canvas, options) {
     const stair = { x: mez.x1 - 0.85, z0: mez.z1 + 0.1, steps: 13, rise: mez.y / 13, run: 0.34, w: 1.5 };
     for (let i = 0; i < stair.steps; i++) {
       const top = (i + 1) * stair.rise;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(stair.w, top, stair.run + 0.01), MAT.stone);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(stair.w, top, stair.run + 0.01), MAT.wallDark);
       step.position.set(stair.x, top / 2, stair.z0 + i * stair.run);
       step.castShadow = true;
       step.receiveShadow = true;
       g.add(step);
       /* a nosing of light on every other step, so the flight reads at a glance */
-      if (i % 2 === 0) {
+      if (i % 3 === 0) {
         const nosing = new THREE.Mesh(new THREE.BoxGeometry(stair.w - 0.06, 0.012, 0.03), LED_WARM);
         nosing.position.set(stair.x, top + 0.006, stair.z0 + i * stair.run - stair.run / 2);
         g.add(nosing);
@@ -1120,14 +1129,14 @@ export function createOfficeScene(canvas, options) {
     /* ---- the middle of the plate: a runner and two planters, so the floor
        between the desks is a place and not leftover space ---- */
     const runner = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 7.4), keep(new THREE.MeshStandardMaterial({
-      color: 0x1d2532, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25,
+      color: 0x2b2721, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.2,
     })));
     runner.rotation.x = -Math.PI / 2;
     runner.position.set(2.4, 0.03, 1.6);
     runner.receiveShadow = true;
     g.add(runner);
     const runnerEdge = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 7.6), keep(new THREE.MeshStandardMaterial({
-      color: 0x2a3446, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.2,
+      color: 0x39332a, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.18,
     })));
     runnerEdge.rotation.x = -Math.PI / 2;
     runnerEdge.position.set(2.4, 0.018, 1.6);
