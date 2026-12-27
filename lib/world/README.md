@@ -16,7 +16,7 @@ the build, the tests and the site all work with no database configured.
 | `repository-postgres.ts` | `PostgresWorldRepository` plus row mapping. Built on `pg`, no ORM. |
 | `migrate.ts` | Reads `migrations/*.sql`, applies what is pending, records it in `world_schema_migrations`. |
 | `migrations/0001_world.sql` | The tables, constraints and indexes. |
-| `seed.ts` | The first employee (the CEO) as data, plus an idempotent seeder. |
+| `seed.ts` | The roster of eight employees as data, plus an idempotent seeder. |
 | `ai/types.ts` | `ChatRequest` / `ChatResult` and `ProviderError`. One shape for every vendor. |
 | `ai/gemini.ts`, `ai/openai.ts`, `ai/anthropic.ts` | Adapters over plain `fetch`. No vendor SDKs. |
 | `ai/pricing.ts` | USD per million tokens per provider and model, with dated windows. |
@@ -36,7 +36,10 @@ WORLD_DATABASE_URL='postgres://user:pass@host/db' node --experimental-strip-type
 `--dry-run` lists the migrations and the seed without connecting to anything.
 The script is never part of `npm run build`, `npm test` or the CI job: without a
 connection string it exits with a message and changes nothing. It is safe to
-run twice; an existing employee is left exactly as it is.
+run twice; an existing employee is left exactly as the owner configured it. The
+one exception is a row still carrying a placeholder name an earlier seed wrote
+(`replacesName` in `seed.ts`): the owner never chose that name, so the seeder
+refreshes the row from the roster and reports `replaced placeholder`.
 
 Then, in code:
 
@@ -113,6 +116,31 @@ callers racing on the same task cannot both run it: the loser gets
 `{ran: false, reason: 'claim_lost'}` and makes no call. A failed run is written
 onto the task (`failed` plus the reason) instead of thrown, so the record of what
 happened survives.
+
+## The roster
+
+Eight people, named by the owner, one per specialism, all on
+`gemini-flash-latest` with `gemini-3.5-flash-lite` as the fallback and a
+`monthly_budget_usd` of 2 each: sixteen dollars a month for the whole company
+until the owner raises it.
+
+| Slug | Arabic | English | Title | Department | Language |
+| --- | --- | --- | --- | --- | --- |
+| `ceo` | يوسف | Youssef | Chief Executive Officer | Executive | ar |
+| `cto` | كريم | Karim | Chief Technology Officer | Technology | en |
+| `cmo` | سلمى | Salma | Chief Marketing Officer | Marketing | ar |
+| `cfo` | مروان | Marwan | Chief Financial Officer | Finance | ar |
+| `coo` | هبة | Heba | Chief Operating Officer | Operations | ar |
+| `cdo` | نور | Nour | Chief Design Officer | Design | en |
+| `cro` | أحمد | Ahmed | Chief Research Officer | Research | en |
+| `clo` | إيلا | Ella | Chief Legal and Compliance Officer | Legal & Compliance | ar |
+
+`name` is the English name, `name_ar` the Arabic one, and `language` is the
+language that person works in: every system prompt is written in it, and says
+what the employee does not do as well as what they do. The CEO's prompt carries
+the roster itself, with the hard rule that he names nobody outside it and says
+what is missing instead of inventing a colleague; the first real run failed
+exactly there, inventing five people the company did not have.
 
 ## Rules the stores enforce
 

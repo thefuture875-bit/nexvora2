@@ -18,14 +18,26 @@ export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
 export const CALL_STATUSES = ['ok', 'error'] as const;
 export type CallStatus = (typeof CALL_STATUSES)[number];
 
+/** The language an employee works in; its system prompt is written in it. */
+export const LANGUAGES = ['ar', 'en'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
 /** One model in an employee's fallback chain. */
 export type ModelRef = { provider: Provider; model: string };
 
 export type Employee = {
   id: string;
   slug: string;
+  /** English name. */
   name: string;
+  /** Arabic name. */
+  nameAr: string;
+  /** Job title, for example "Chief Executive Officer". */
   role: string;
+  /** The part of the company the employee belongs to, for example "Technology". */
+  department: string;
+  /** The language the employee works in. */
+  language: Language;
   systemPrompt: string;
   provider: Provider;
   model: string;
@@ -42,7 +54,10 @@ export type Employee = {
 export type NewEmployee = {
   slug: string;
   name: string;
+  nameAr: string;
   role: string;
+  department: string;
+  language: Language;
   systemPrompt: string;
   provider: Provider;
   model: string;

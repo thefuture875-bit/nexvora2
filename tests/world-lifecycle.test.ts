@@ -56,21 +56,32 @@ test('slugs normalise to lowercase hyphenated words', () => {
   assert.equal(normalizeSlug('a'.repeat(60)).length, 40);
 });
 
-test('the seed CEO is a valid employee', () => {
-  assert.equal(SEED_EMPLOYEES.length, 1);
-  assert.deepEqual(employeeProblems(SEED_EMPLOYEES[0]), []);
-  assert.equal(SEED_EMPLOYEES[0].slug, 'ceo');
-  assert.equal(SEED_EMPLOYEES[0].provider, 'gemini');
-  assert.equal(SEED_EMPLOYEES[0].model, 'gemini-flash-latest');
-  assert.deepEqual(SEED_EMPLOYEES[0].fallbackChain, [{ provider: 'gemini', model: 'gemini-3.5-flash-lite' }]);
-  assert.ok(SEED_EMPLOYEES[0].systemPrompt.length > 100);
+test('the roster is eight valid employees, one per specialism', () => {
+  assert.deepEqual(
+    SEED_EMPLOYEES.map((employee) => employee.slug),
+    ['ceo', 'cto', 'cmo', 'cfo', 'coo', 'cdo', 'cro', 'clo'],
+  );
+  for (const employee of SEED_EMPLOYEES) {
+    assert.deepEqual(employeeProblems(employee), [], employee.slug);
+    assert.equal(employee.provider, 'gemini');
+    assert.equal(employee.model, 'gemini-flash-latest');
+    assert.deepEqual(employee.fallbackChain, [{ provider: 'gemini', model: 'gemini-3.5-flash-lite' }]);
+    assert.equal(employee.monthlyBudgetUsd, 2);
+    assert.match(employee.nameAr, /[\u0600-\u06FF]/, employee.slug);
+    assert.ok(employee.systemPrompt.length > 500, employee.slug);
+  }
+  const monthly = SEED_EMPLOYEES.reduce((total, employee) => total + (employee.monthlyBudgetUsd ?? 0), 0);
+  assert.equal(monthly, 16, 'the company is capped at sixteen dollars a month');
 });
 
 test('employeeProblems names every fault at once', () => {
   const problems = employeeProblems({
     slug: '   ',
     name: '',
+    nameAr: '',
     role: 'x'.repeat(200),
+    department: '',
+    language: 'fr' as never,
     systemPrompt: 'ok',
     provider: 'other' as never,
     model: '',
@@ -79,15 +90,28 @@ test('employeeProblems names every fault at once', () => {
     monthlyBudgetUsd: -1,
     fallbackChain: [{ provider: 'nope' as never, model: '' }],
   });
-  for (const fragment of ['slug is required', 'name is required', 'role must be at most', 'provider must be one of', 'model is required', 'temperature', 'maxOutputTokens', 'monthlyBudgetUsd', 'fallbackChain[0]']) {
+  for (const fragment of ['slug is required', 'name is required', 'nameAr is required', 'role must be at most', 'department is required', 'language must be one of', 'provider must be one of', 'model is required', 'temperature', 'maxOutputTokens', 'monthlyBudgetUsd', 'fallbackChain[0]']) {
     assert.ok(problems.some((problem) => problem.includes(fragment)), `missing: ${fragment}`);
   }
 });
 
 test('normalizeEmployee fills the defaults and trims', () => {
-  const data = normalizeEmployee({ slug: ' Ops Lead ', name: ' Ops ', role: 'Ops', systemPrompt: ' be useful ', provider: 'openai', model: ' gpt-x ' });
+  const data = normalizeEmployee({
+    slug: ' Ops Lead ',
+    name: ' Ops ',
+    nameAr: ' عمليات ',
+    role: 'Ops',
+    department: ' Operations ',
+    language: 'ar',
+    systemPrompt: ' be useful ',
+    provider: 'openai',
+    model: ' gpt-x ',
+  });
   assert.equal(data.slug, 'ops-lead');
   assert.equal(data.name, 'Ops');
+  assert.equal(data.nameAr, 'عمليات');
+  assert.equal(data.department, 'Operations');
+  assert.equal(data.language, 'ar');
   assert.equal(data.systemPrompt, 'be useful');
   assert.equal(data.model, 'gpt-x');
   assert.equal(data.temperature, DEFAULT_TEMPERATURE);

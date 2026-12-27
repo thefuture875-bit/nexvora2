@@ -29,7 +29,7 @@ const call = (over: Partial<NewLlmCall> = {}): NewLlmCall => ({
 test('the seed employee is there and lookups are normalised', async () => {
   const r = repo();
   const employees = await r.listEmployees();
-  assert.equal(employees.length, 1);
+  assert.equal(employees.length, SEED_EMPLOYEES.length);
   assert.equal(employees[0].slug, 'ceo');
   assert.deepEqual(await r.getEmployeeBySlug('  CEO '), employees[0]);
   assert.equal((await r.getEmployee(employees[0].id))?.slug, 'ceo');
@@ -43,7 +43,7 @@ test('employees validate and slugs stay unique', async () => {
   await assert.rejects(() => r.createEmployee({ ...SEED_EMPLOYEES[0], slug: 'x', name: '' }), /name is required/);
   const created = await r.createEmployee({ ...SEED_EMPLOYEES[0], slug: ' Head of Design ', role: 'Design' });
   assert.equal(created.slug, 'head-of-design');
-  assert.equal((await r.listEmployees()).length, 2);
+  assert.equal((await r.listEmployees()).length, SEED_EMPLOYEES.length + 1);
 });
 
 test('a task needs a real employee', async () => {

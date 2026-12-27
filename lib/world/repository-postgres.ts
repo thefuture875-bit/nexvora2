@@ -2,7 +2,7 @@ import pg from 'pg';
 import { ConflictError, InvalidTransitionError, NotFoundError, WorldError } from './errors.ts';
 import { employeeProblems, normalizeEmployee, usd } from './lifecycle.ts';
 import type { WorldRepository } from './repository.ts';
-import type { Employee, LlmCall, ModelRef, NewEmployee, NewLlmCall, NewTask, Provider, Task, TaskFilter, TaskResult } from './types.ts';
+import type { Employee, Language, LlmCall, ModelRef, NewEmployee, NewLlmCall, NewTask, Provider, Task, TaskFilter, TaskResult } from './types.ts';
 
 /** The slice of a `pg` client this repository needs, so tests can pass a fake. */
 export type Queryable = {
@@ -10,7 +10,7 @@ export type Queryable = {
 };
 
 const EMPLOYEE_COLUMNS =
-  'id, slug, name, role, system_prompt, provider, model, temperature, max_output_tokens, fallback_chain, monthly_budget_usd, status, created_at, updated_at';
+  'id, slug, name, name_ar, role, department, language, system_prompt, provider, model, temperature, max_output_tokens, fallback_chain, monthly_budget_usd, status, created_at, updated_at';
 const TASK_COLUMNS =
   'id, employee_id, title, brief, status, input, output, error, tokens_in, tokens_out, cost_usd, created_at, updated_at, started_at, finished_at';
 const CALL_COLUMNS =
@@ -40,7 +40,10 @@ export function toEmployee(row: Record<string, unknown>): Employee {
     id: str(row.id),
     slug: str(row.slug),
     name: str(row.name),
+    nameAr: str(row.name_ar),
     role: str(row.role),
+    department: str(row.department),
+    language: str(row.language) as Language,
     systemPrompt: str(row.system_prompt),
     provider: str(row.provider) as Provider,
     model: str(row.model),
@@ -116,13 +119,16 @@ export class PostgresWorldRepository implements WorldRepository {
     try {
       const row = await this.one(
         `insert into world_employees
-           (slug, name, role, system_prompt, provider, model, temperature, max_output_tokens, fallback_chain, monthly_budget_usd, status)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)
+           (slug, name, name_ar, role, department, language, system_prompt, provider, model, temperature, max_output_tokens, fallback_chain, monthly_budget_usd, status)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14)
          returning ${EMPLOYEE_COLUMNS}`,
         [
           data.slug,
           data.name,
+          data.nameAr,
           data.role,
+          data.department,
+          data.language,
           data.systemPrompt,
           data.provider,
           data.model,
