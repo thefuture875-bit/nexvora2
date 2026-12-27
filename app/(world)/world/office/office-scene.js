@@ -75,7 +75,7 @@ const MEETING_DOOR = { z: 0.4, w: 1.4 };
 
 const CHAIR_OFFSET = 0.82;
 const SEAT_Y = 0.46;
-const BASE_DIST = 11.8;
+const BASE_DIST = 8.6;
 const MIN_DIST = 6;
 const MAX_DIST = 28;
 
@@ -650,11 +650,11 @@ export function createOfficeScene(canvas, options) {
   scene.background = new THREE.Color(0x05070b);
   scene.fog = new THREE.FogExp2(0x080c14, 0.0026);
 
-  const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
   /* The floor is wider now: MY's office on the left, the meeting room on the
      right. The room camera sits back and centres between them. */
-  const target = new THREE.Vector3(2.1, 1.22, 0.3);
-  const cam = { az: 0.02, el: 0.105, dist: 11.8 };
+  const target = new THREE.Vector3(0.8, 1.15, 0.6);
+  const cam = { az: 0.3, el: 0.13, dist: 8.6 };
   const target0 = target.clone();
   const camGoal = { target: target.clone(), dist: null, el: null };
 
@@ -787,7 +787,7 @@ export function createOfficeScene(canvas, options) {
   loadSurfaces(renderer)
     .then(function (surfaces) { applySurfaces(MAT, surfaces, renderer); })
     .catch(function () {});
-  loadEnvironment(renderer, scene, { background: false }).catch(function () {});
+  loadEnvironment(renderer, scene, { background: true }).catch(function () {});
 
   /* A lit strip: emissive, and bright enough that ACES tone mapping still reads
      it as a light source rather than a white box. */
@@ -883,8 +883,10 @@ export function createOfficeScene(canvas, options) {
 
     const sky = new THREE.Mesh(
       new THREE.PlaneGeometry(120, 46),
-      keep(new THREE.MeshBasicMaterial({ map: TEX.skyline, fog: false, color: new THREE.Color(2.0, 2.1, 2.3) })),
+      keep(new THREE.MeshBasicMaterial({ map: TEX.skyline, fog: false, color: new THREE.Color(2.9, 3.0, 3.2) })),
     );
+    TEX.skyline.repeat.set(14, 7);
+    TEX.skyline.needsUpdate = true;
     sky.rotation.y = Math.PI / 2;
     sky.position.set(glassX - 62, 15, 0);
     cityGroup.add(sky);
@@ -892,7 +894,9 @@ export function createOfficeScene(canvas, options) {
     /* a handful of towers between the glass and the backdrop: parallax as the
        camera orbits, which is what makes the window read as a window */
     const towerGeometry = new THREE.BoxGeometry(1, 1, 1);
-    const towerMaterial = keep(new THREE.MeshBasicMaterial({ map: TEX.facade, fog: false }));
+    TEX.facade.repeat.set(3, 7);
+    TEX.facade.needsUpdate = true;
+    const towerMaterial = keep(new THREE.MeshBasicMaterial({ map: TEX.facade, fog: false, color: new THREE.Color(1.35, 1.4, 1.5) }));
     const towers = [
       [-22, -16, 5, 12, 6], [-30, -4, 7, 18, 8], [-20, 9, 4.5, 10, 5],
       [-36, 14, 6, 16, 7], [-27, 22, 5, 11, 6], [-42, -8, 8, 22, 9],
@@ -948,6 +952,14 @@ export function createOfficeScene(canvas, options) {
       bandSide.position.set(side * (halfW - 0.95), ROOM.h + 0.13, 0);
       g.add(bandSide);
     });
+
+    /* With the camera at eye level the soffit alone leaves the sky open above
+       the room: the frame reads as a dark band over a beige box. A full lid
+       closes it, and gives the coves something to hang from. */
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(ROOM.w + 0.8, 0.2, ROOM.d + 0.8), MAT.wallDark);
+    lid.position.set(0, ROOM.h + 0.36, 0);
+    lid.receiveShadow = true;
+    g.add(lid);
 
     /* the coves: a curve across the ceiling, swept into a tube */
     [-1, 1].forEach(function (side) {
@@ -1338,10 +1350,10 @@ export function createOfficeScene(canvas, options) {
   /* --------------------------------------------------------------- lounge */
   /* The front of the plate, between the meeting room and the window: two low
      chairs and a table, so the extension is a place and not leftover floor. */
-  function buildLounge() {
+  function buildLounge(originX, originZ) {
     const g = new THREE.Group();
-    const cx = (MEETING.x0 + MEETING.x1) / 2;
-    const cz = (MEETING.z1 + ROOM.d / 2) / 2;
+    const cx = originX === undefined ? (MEETING.x0 + MEETING.x1) / 2 : originX;
+    const cz = originZ === undefined ? (MEETING.z1 + ROOM.d / 2) / 2 : originZ;
 
     const rug = new THREE.Mesh(
       new THREE.PlaneGeometry(4.2, 3.0),
@@ -1842,10 +1854,10 @@ export function createOfficeScene(canvas, options) {
     const style = Math.floor(rand() * 4);
 
     const skin = keep(new THREE.MeshPhysicalMaterial({
-      color: skinTone, roughness: 0.58, metalness: 0.0, clearcoat: 0.22, clearcoatRoughness: 0.6, envMapIntensity: 0.35,
+      color: skinTone, roughness: 0.68, metalness: 0.0, clearcoat: 0.06, clearcoatRoughness: 0.75, envMapIntensity: 0.3,
     }));
     const hairMat = keep(new THREE.MeshPhysicalMaterial({
-      color: look.hair, roughness: 0.38, metalness: 0.05, clearcoat: 0.35, clearcoatRoughness: 0.35, envMapIntensity: 0.6,
+      color: look.hair, roughness: 0.62, metalness: 0.02, clearcoat: 0.1, clearcoatRoughness: 0.5, envMapIntensity: 0.4,
     }));
     const suitMat = keep(new THREE.MeshPhysicalMaterial({
       color: look.suit, roughness: 0.78, metalness: 0.02, clearcoat: 0.12, clearcoatRoughness: 0.7, envMapIntensity: 0.35,
@@ -2272,7 +2284,7 @@ export function createOfficeScene(canvas, options) {
     scene.add(warmB);
 
     /* a cool wash off the glass, so the left side of every face is not black */
-    const city = new THREE.DirectionalLight(0x7fa8dd, 0.5);
+    const city = new THREE.DirectionalLight(0x8fb6e6, 1.15);
     city.position.set(-18, 6, 6);
     scene.add(city);
 
@@ -2756,8 +2768,29 @@ export function createOfficeScene(canvas, options) {
       } else {
         camGoal.target.set(target0.x, target0.y, target0.z);
         camGoal.dist = BASE_DIST;
-        camGoal.el = 0.105;
+        camGoal.el = 0.13;
       }
+    },
+    /* A camera preset, for a still: the room, two desks side by side, the
+       meeting room. Used by the screenshot harness and by the owner panel. */
+    setView: function (name) {
+      if (name === 'desks') {
+        camGoal.target.set(-5.9, 1.05, -0.6);
+        camGoal.dist = 4.6;
+        camGoal.el = 0.09;
+        cam.az = 1.02;
+      } else if (name === 'owner') {
+        camGoal.target.set(-6.45, 1.12, -5.45);
+        camGoal.dist = 3.3;
+        camGoal.el = 0.11;
+        cam.az = 0.42;
+      } else {
+        camGoal.target.set(target0.x, target0.y, target0.z);
+        camGoal.dist = BASE_DIST;
+        camGoal.el = 0.13;
+        cam.az = 0.3;
+      }
+      placeCamera();
     },
     resize: resize,
     dispose: function () {

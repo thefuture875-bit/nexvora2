@@ -111,7 +111,7 @@ export function applySurfaces(MAT, surfaces, renderer) {
       MAT.floor.normalMap = s.normalMap;
       MAT.floor.normalScale = new THREE.Vector2(0.35, 0.35);
       MAT.floor.roughnessMap = s.roughnessMap;
-      MAT.floor.roughness = 0.44;
+      MAT.floor.roughness = 0.52;
       MAT.floor.color = new THREE.Color(0x8f8b86);
       MAT.floor.clearcoat = 0.55;
       MAT.floor.metalness = 0.12;
@@ -247,9 +247,9 @@ export function createPost(renderer, scene, camera, options) {
   composer.addPass(renderPass);
 
   const ssao = new SSAOPass(scene, camera, size.x, size.y);
-  ssao.kernelRadius = 0.42;
+  ssao.kernelRadius = 0.55;
   ssao.minDistance = 0.0012;
-  ssao.maxDistance = 0.055;
+  ssao.maxDistance = 0.11;
   ssao.output = SSAOPass.OUTPUT.Default;
   composer.addPass(ssao);
 
