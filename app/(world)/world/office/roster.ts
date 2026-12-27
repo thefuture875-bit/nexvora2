@@ -18,6 +18,9 @@ export const ROLE_LOOKS: Record<string, Look> = {
   cdo: { color: 0xf472b6, hair: 0x2f2233, suit: 0x2b1730, shirt: 0xfdeef6, hex: '#f472b6' },
   cro: { color: 0x8bd450, hair: 0x24291d, suit: 0x1c2a15, shirt: 0xf2f8ea, hex: '#8bd450' },
   clo: { color: 0xd0d4dc, hair: 0x2a2d33, suit: 0x1f2430, shirt: 0xf6f7fa, hex: '#d0d4dc' },
+  /* MY, the owner: a dark suit and a champagne accent, so he is not a ninth
+     department colour but still reads as the one in charge. */
+  owner: { color: 0xe8c877, hair: 0x2b2620, suit: 0x141821, shirt: 0xf7f3e8, hex: '#e8c877' },
 };
 
 export const FALLBACK_LOOK: Look = { color: 0x9aa4b2, hair: 0x22262e, suit: 0x1a1f28, shirt: 0xf2f4f8, hex: '#9aa4b2' };

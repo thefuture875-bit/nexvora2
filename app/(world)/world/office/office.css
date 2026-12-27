@@ -398,3 +398,77 @@
   background:
     radial-gradient(120% 90% at 50% 45%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.55) 100%);
 }
+
+/* --------------------------------------------------------------- the owner */
+/* MY's chip sits beside the live pill: a second way into his panel, and the
+   only one on a phone where his tag in the room is small. */
+.office-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.office-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 200, 119, 0.45);
+  background: rgba(5, 12, 24, 0.66);
+  color: #f0dca6;
+  font: inherit;
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.office-owner:hover,
+.office-owner.is-selected {
+  border-color: rgba(232, 200, 119, 0.9);
+  background: rgba(232, 200, 119, 0.14);
+}
+
+.office-owner:focus-visible {
+  outline: 2px solid #e8c877;
+  outline-offset: 2px;
+}
+
+.office-owner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e8c877;
+  box-shadow: 0 0 10px rgba(232, 200, 119, 0.9);
+}
+
+.office-panel.is-owner {
+  border-color: rgba(232, 200, 119, 0.42);
+}
+
+.office-panel.is-owner h2 {
+  color: #f6e6bd;
+}
+
+.office-owner-badge {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 200, 119, 0.5);
+  color: #f0dca6;
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.office-owner-note {
+  margin: 0;
+  color: var(--w-silver);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}

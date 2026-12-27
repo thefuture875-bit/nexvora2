@@ -5,7 +5,7 @@ import type { ConsoleFailure } from '@/lib/world/diagnostics';
 import { FAILURE_COPY } from '@/lib/world/failures';
 import { formatUsd, statusLabel, t, type WorldLang } from '@/lib/world/i18n';
 import type { OfficeEmployee, OfficeView } from '@/lib/world/office';
-import { createOfficeScene } from './office-scene.js';
+import { OWNER_ID, createOfficeScene } from './office-scene.js';
 import { departmentLabel, lookFor, roleLabel } from './roster';
 
 /** How often the room asks the database what changed. A run takes tens of seconds; four is plenty. */
@@ -155,6 +155,10 @@ export default function OfficeRoom({ lang, initial }: { lang: WorldLang; initial
     [view, selectedId],
   );
 
+  /* MY is the owner, not a row: his panel is drawn from the dictionary, never
+     from the roster, so it cannot claim a department or a budget he does not have. */
+  const isOwner = selectedId === OWNER_ID;
+
   const nameOf = (employee: OfficeEmployee) => (lang === 'ar' ? employee.nameAr || employee.name : employee.name);
 
   return (
@@ -163,10 +167,20 @@ export default function OfficeRoom({ lang, initial }: { lang: WorldLang; initial
 
       <div className="office-top">
         <p className="office-hint">{t(lang, 'officeHint')}</p>
-        <p className={`office-pill${paused ? ' is-paused' : ''}`}>
-          <span className="office-pill-dot" aria-hidden="true" />
-          {paused ? t(lang, 'officePaused') : t(lang, 'officeLive')}
-        </p>
+        <div className="office-top-right">
+          <button
+            type="button"
+            className={`office-owner${isOwner ? ' is-selected' : ''}`}
+            onClick={() => setSelectedId(OWNER_ID)}
+          >
+            <span className="office-owner-dot" aria-hidden="true" />
+            {t(lang, 'ownerChip')}
+          </button>
+          <p className={`office-pill${paused ? ' is-paused' : ''}`}>
+            <span className="office-pill-dot" aria-hidden="true" />
+            {paused ? t(lang, 'officePaused') : t(lang, 'officeLive')}
+          </p>
+        </div>
       </div>
 
       {failure ? (
@@ -211,6 +225,33 @@ export default function OfficeRoom({ lang, initial }: { lang: WorldLang; initial
           </li>
         ))}
       </ul>
+
+      {isOwner ? (
+        <aside className="office-panel is-owner" aria-live="polite">
+          <div className="office-panel-head">
+            <div>
+              <h2>MY</h2>
+              <p className="office-panel-role">{t(lang, 'ownerRole')}</p>
+            </div>
+            <button
+              type="button"
+              className="office-panel-close"
+              onClick={() => setSelectedId(null)}
+              aria-label={t(lang, 'officeClose')}
+            >
+              ×
+            </button>
+          </div>
+
+          <p className="office-owner-badge">{t(lang, 'ownerWord')}</p>
+          <p className="office-owner-note">{t(lang, 'ownerNote')}</p>
+
+          <dl className="world-facts office-panel-facts">
+            <div><dt>{t(lang, 'ownerWhere')}</dt><dd>{t(lang, 'ownerOffice')}</dd></div>
+            <div><dt>{t(lang, 'ownerRoster')}</dt><dd>{t(lang, 'ownerRosterValue')}</dd></div>
+          </dl>
+        </aside>
+      ) : null}
 
       {selected ? (
         <aside className="office-panel" aria-live="polite">

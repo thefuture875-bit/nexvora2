@@ -31,6 +31,8 @@ const STATES = {
   working: { ar: 'بيشتغل', en: 'working', color: '#37b6ff', hex: 0x37b6ff },
   done: { ar: 'خلص', en: 'done', color: '#43d17c', hex: 0x43d17c },
   failed: { ar: 'اتوقفت', en: 'stopped', color: '#ff6b6b', hex: 0xff6b6b },
+  /* not a database state: the owner's colour, and the word on his tag */
+  owner: { ar: 'المالك', en: 'owner', color: '#e8c877', hex: 0xe8c877 },
 };
 
 const IDLE_WORDS = { ar: 'مستني شغل', en: 'waiting for work' };
@@ -51,9 +53,28 @@ const DESKS = [
   { slug: 'clo', x: 6.7, z: 3.6, ry: Math.PI / 2 },
 ];
 
+/* -------------------------------------------------------- the owner, MY */
+/* MY is the owner of the company, not a member of the roster: no department,
+   no budget and no task history, so he is not in the eight-person dock and no
+   database row feeds him. He has his own office on the floor, and a panel that
+   says what he is. */
+export const OWNER_ID = 'owner-my';
+const OWNER = { id: OWNER_ID, slug: 'owner', name: 'MY', nameAr: 'MY' };
+const OWNER_WORDS = { ar: 'المكتب الخاص', en: 'private office' };
+
+/* His corner office: the building's two walls (the city glass and the stone
+   back wall) plus two new glass walls onto the floor, one step up. */
+const OFFICE = { x0: -8.5, x1: -4.35, z0: -7, z1: -3.65, step: 0.14 };
+const OWNER_SEAT = { x: -6.45, z: -5.55, ry: Math.PI, owner: true };
+
+/* The meeting room, on the same floor: glass on the two sides that face the
+   floor, stone on the wall the board hangs from. */
+const MEETING = { x0: 8.5, x1: 14.6, z0: -7, z1: 2.6 };
+const MEETING_DOOR = { z: 0.4, w: 1.4 };
+
 const CHAIR_OFFSET = 0.82;
 const SEAT_Y = 0.46;
-const BASE_DIST = 11.5;
+const BASE_DIST = 12.7;
 const MIN_DIST = 6;
 const MAX_DIST = 28;
 
@@ -498,6 +519,105 @@ function keyMap() {
   });
 }
 
+/**
+ * The meeting room's board: an agenda somebody actually wrote on it, with the
+ * week's shape in three lines, a small chart and three stickies. Drawn here so
+ * the room ships no images.
+ */
+function boardMap() {
+  return canvasTexture(1024, 512, function (ctx, w, h) {
+    const rand = seeded(303);
+    ctx.fillStyle = '#e8edf2';
+    ctx.fillRect(0, 0, w, h);
+
+    /* the ghost of everything wiped off before */
+    for (let i = 0; i < 46; i++) {
+      ctx.strokeStyle = 'rgba(96,116,138,0.05)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(rand() * w, rand() * h);
+      ctx.lineTo(rand() * w, rand() * h);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#1b2735';
+    ctx.font = '700 40px system-ui, sans-serif';
+    ctx.fillText('NEXVORA', 44, 70);
+    ctx.fillStyle = 'rgba(27,39,53,0.55)';
+    ctx.font = '600 24px system-ui, sans-serif';
+    ctx.fillText('weekly · الأسبوعي', 44, 106);
+
+    const items = ['Shipped this week', 'In flight', 'Blocked · needs the owner'];
+    items.forEach(function (label, i) {
+      const y = 186 + i * 80;
+      ctx.beginPath();
+      ctx.fillStyle = ['#2b7bd6', '#2aa36b', '#c8553d'][i];
+      ctx.arc(60, y - 10, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(27,39,53,0.88)';
+      ctx.font = '500 29px system-ui, sans-serif';
+      ctx.fillText(label, 86, y);
+      ctx.fillStyle = 'rgba(27,39,53,0.16)';
+      ctx.fillRect(86, y + 12, 300 + (i % 2) * 80, 5);
+    });
+
+    /* the chart on the right: a week of cost, drawn as bars */
+    const bx = 560;
+    const by = 150;
+    const bw = 400;
+    const bh = 260;
+    ctx.strokeStyle = 'rgba(27,39,53,0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bx, by + bh);
+    ctx.lineTo(bx + bw, by + bh);
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx, by + bh);
+    ctx.stroke();
+    for (let i = 0; i < 7; i++) {
+      const value = 0.25 + rand() * 0.7;
+      const barW = bw / 9;
+      const x = bx + 18 + i * (bw / 7.6);
+      ctx.fillStyle = i === 6 ? '#2b7bd6' : 'rgba(43,123,214,0.45)';
+      ctx.fillRect(x, by + bh - value * bh, barW, value * bh);
+    }
+
+    /* stickies, slightly crooked */
+    [['#f4d06a', 640, 40, -0.05], ['#8fd6a8', 800, 60, 0.04], ['#f2a4a4', 900, 150, -0.02]].forEach(function (note) {
+      ctx.save();
+      ctx.translate(note[1], note[2]);
+      ctx.rotate(note[3]);
+      ctx.fillStyle = note[0];
+      ctx.fillRect(0, 0, 96, 96);
+      ctx.fillStyle = 'rgba(27,39,53,0.35)';
+      for (let i = 0; i < 4; i++) ctx.fillRect(12, 22 + i * 18, 60 - i * 6, 4);
+      ctx.restore();
+    });
+  });
+}
+
+/** The plate on the owner's glass door: his name, and what he is. */
+function plateMap() {
+  return canvasTexture(512, 192, function (ctx, w, h) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(6,10,17,0.92)';
+    roundRect(ctx, 4, 4, w - 8, h - 8, 18);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232,200,119,0.85)';
+    ctx.lineWidth = 4;
+    roundRect(ctx, 10, 10, w - 20, h - 20, 14);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f6e6bd';
+    ctx.font = '700 78px system-ui, sans-serif';
+    ctx.fillText('MY', w / 2, h * 0.42);
+    ctx.fillStyle = 'rgba(232,200,119,0.85)';
+    ctx.font = '500 30px system-ui, sans-serif';
+    ctx.fillText('OWNER · المالك', w / 2, h * 0.76);
+  });
+}
+
 /* ========================================================================== */
 /*                                   the scene                                 */
 /* ========================================================================== */
@@ -530,8 +650,10 @@ export function createOfficeScene(canvas, options) {
   scene.fog = new THREE.FogExp2(0x080c14, 0.006);
 
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 400);
-  const target = new THREE.Vector3(0, 0.95, 0.2);
-  const cam = { az: 0.12, el: 0.16, dist: 11.5 };
+  /* The floor is wider now: MY's office on the left, the meeting room on the
+     right. The room camera sits back and centres between them. */
+  const target = new THREE.Vector3(2.1, 0.95, 0.5);
+  const cam = { az: 0.02, el: 0.155, dist: 12.7 };
   const target0 = target.clone();
   const camGoal = { target: target.clone(), dist: null };
 
@@ -609,6 +731,8 @@ export function createOfficeScene(canvas, options) {
     glow: keep(glowMap()),
     sign: keep(signMap()),
     keys: keep(keyMap()),
+    board: keep(boardMap()),
+    plate: keep(plateMap()),
   };
 
   const MAT = {
@@ -640,6 +764,9 @@ export function createOfficeScene(canvas, options) {
       envMapIntensity: 1.2, side: THREE.DoubleSide, depthWrite: false,
     })),
     fabric: keep(new THREE.MeshStandardMaterial({ color: 0x1c2029, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25 })),
+    leather: keep(new THREE.MeshPhysicalMaterial({
+      color: 0x2b2119, roughness: 0.52, metalness: 0.0, clearcoat: 0.34, clearcoatRoughness: 0.5, envMapIntensity: 0.5,
+    })),
     plastic: keep(new THREE.MeshStandardMaterial({ color: 0x0f1218, roughness: 0.5, metalness: 0.25, envMapIntensity: 0.7 })),
     rubber: keep(new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.95, metalness: 0.0 })),
     gold: keep(new THREE.MeshStandardMaterial({ color: 0xd8b25e, roughness: 0.3, metalness: 1.0, envMapIntensity: 1.1 })),
@@ -672,9 +799,21 @@ export function createOfficeScene(canvas, options) {
     floor.receiveShadow = true;
     g.add(floor);
 
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(ROOM.w + 0.7, 0.3, ROOM.d + 0.7), MAT.wallDark);
-    slab.position.y = -0.16;
+    /* one plate for the whole floor: the room, MY's corner office and the
+       meeting room stand on the same floor, not on three islands */
+    const plateW = MEETING.x1 - OFFICE.x0 + 0.7;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(plateW, 0.3, ROOM.d + 0.7), MAT.wallDark);
+    slab.position.set((OFFICE.x0 + MEETING.x1) / 2, -0.16, 0);
     g.add(slab);
+
+    const sideFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(MEETING.x1 - ROOM.w / 2 + 0.2, ROOM.d),
+      MAT.floor,
+    );
+    sideFloor.rotation.x = -Math.PI / 2;
+    sideFloor.position.set((ROOM.w / 2 + MEETING.x1) / 2, -0.002, 0);
+    sideFloor.receiveShadow = true;
+    g.add(sideFloor);
 
     /* two lit lanes down the floor, the way the reference plan shows them */
     [-2.05, 2.05].forEach(function (x) {
@@ -718,86 +857,10 @@ export function createOfficeScene(canvas, options) {
       }
     });
 
-    /* ---- the right wall: glass partition onto a meeting room ---- */
-    const partitionX = halfW - 0.04;
-    const header = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, ROOM.d), MAT.blackMetal);
-    header.position.set(partitionX, ROOM.h - 0.25, 0);
-    g.add(header);
-
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, ROOM.d), MAT.blackMetal);
-    sill.position.set(partitionX, 0.08, 0);
-    g.add(sill);
-
-    for (let i = 0; i <= 6; i++) {
-      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, ROOM.h - 0.5, 0.1), MAT.blackMetal);
-      mullion.position.set(partitionX, (ROOM.h - 0.5) / 2 + 0.16, -halfD + (i * ROOM.d) / 6);
-      g.add(mullion);
-    }
-
-    const partition = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.d, ROOM.h - 0.66), MAT.glass);
-    partition.rotation.y = -Math.PI / 2;
-    partition.position.set(partitionX - 0.03, (ROOM.h - 0.66) / 2 + 0.16, 0);
-    partition.renderOrder = 3;
-    g.add(partition);
-
-    /* the room behind the glass: a table, chairs, a lit wall. Enough depth that
-       the partition reads as glass onto another space, not a mirror. */
-    const meetingFloor = new THREE.Mesh(new THREE.PlaneGeometry(7.5, ROOM.d), MAT.floor);
-    meetingFloor.rotation.x = -Math.PI / 2;
-    meetingFloor.position.set(halfW + 3.6, -0.01, 0);
-    g.add(meetingFloor);
-
-    const meetingWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, ROOM.h, ROOM.d), MAT.stone);
-    meetingWall.position.set(halfW + 7.4, ROOM.h / 2, 0);
-    g.add(meetingWall);
-
-    const meetingBack = new THREE.Mesh(new THREE.BoxGeometry(7.6, ROOM.h, 0.2), MAT.stone);
-    meetingBack.position.set(halfW + 3.6, ROOM.h / 2, -halfD - 0.1);
-    g.add(meetingBack);
-
-    const table = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 4.4), MAT.wood);
-    table.position.set(halfW + 3.2, 0.74, 0.2);
-    table.castShadow = true;
-    table.receiveShadow = true;
-    g.add(table);
-
-    const tableLeg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 2.6), MAT.blackMetal);
-    tableLeg.position.set(halfW + 3.2, 0.36, 0.2);
-    g.add(tableLeg);
-
-    for (let i = 0; i < 3; i++) {
-      [-1, 1].forEach(function (side) {
-        const chair = new THREE.Group();
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.5), MAT.fabric);
-        seat.position.y = 0.46;
-        chair.add(seat);
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.06), MAT.fabric);
-        back.position.set(0, 0.72, 0.22);
-        chair.add(back);
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 8), MAT.blackMetal);
-        post.position.y = 0.22;
-        chair.add(post);
-        chair.position.set(halfW + 3.2 + side * 1.05, 0, -1.3 + i * 1.4);
-        chair.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-        g.add(chair);
-      });
-    }
-
-    const meetingScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.6, 1.45),
-      keep(new THREE.MeshBasicMaterial({ map: screenMap('#4a7ec8', 9) })),
-    );
-    meetingScreen.rotation.y = -Math.PI / 2;
-    meetingScreen.position.set(halfW + 7.28, 1.9, 0.2);
-    g.add(meetingScreen);
-
-    const meetingCove = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, ROOM.d - 1.4), LED_COOL);
-    meetingCove.position.set(halfW + 7.25, ROOM.h - 0.4, 0);
-    g.add(meetingCove);
-
-    const meetingLight = new THREE.PointLight(0xcfe2ff, 1.1, 14, 2);
-    meetingLight.position.set(halfW + 4.2, 3.2, 0.4);
-    g.add(meetingLight);
+    /* ---- the right side: one glass wall, the meeting room behind it ---- */
+    g.add(buildGlassWall());
+    g.add(buildMeetingRoom());
+    g.add(buildLounge());
 
     /* ---- the left wall: glass from floor to ceiling, the city behind it ---- */
     const glassX = -halfW - 0.06;
@@ -847,13 +910,12 @@ export function createOfficeScene(canvas, options) {
     pane.renderOrder = 4;
     g.add(pane);
 
-    /* ---- the front: two wall returns, so the wide shot is framed ---- */
-    [-1, 1].forEach(function (side) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, ROOM.h, 0.24), MAT.wallDark);
-      wing.position.set(side * (halfW - 1.3), ROOM.h / 2, halfD + 0.1);
-      wing.receiveShadow = true;
-      g.add(wing);
-    });
+    /* ---- the front: one wall return on the window side, so the wide shot is
+       framed without a wall standing in front of the meeting room ---- */
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, ROOM.h, 0.24), MAT.wallDark);
+    wing.position.set(-(halfW - 1.3), ROOM.h / 2, halfD + 0.1);
+    wing.receiveShadow = true;
+    g.add(wing);
 
     const frontHead = new THREE.Mesh(new THREE.BoxGeometry(ROOM.w, 0.5, 0.24), MAT.wallDark);
     frontHead.position.set(0, ROOM.h - 0.25, halfD + 0.1);
@@ -920,6 +982,9 @@ export function createOfficeScene(canvas, options) {
       g.add(planter(p[0], p[1], i % 2 === 0));
     });
 
+    /* MY's own office, in the corner where the city glass meets the back wall */
+    g.add(buildOwnerOffice());
+
     return g;
   }
 
@@ -966,6 +1031,474 @@ export function createOfficeScene(canvas, options) {
     return g;
   }
 
+
+  /* ---------------------------------------------------------- glass wall */
+  /* One glass wall down the right side of the floor. The meeting room is
+     behind it, and the door into it is a real opening in the wall. */
+  function buildGlassWall() {
+    const g = new THREE.Group();
+    const x = MEETING.x0;
+    const z0 = -ROOM.d / 2;
+    const z1 = ROOM.d / 2;
+    const doorL = MEETING_DOOR.z - MEETING_DOOR.w / 2;
+    const doorR = MEETING_DOOR.z + MEETING_DOOR.w / 2;
+
+    const header = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, z1 - z0), MAT.blackMetal);
+    header.position.set(x, ROOM.h - 0.25, 0);
+    g.add(header);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, z1 - z0), MAT.blackMetal);
+    sill.position.set(x, 0.08, 0);
+    g.add(sill);
+
+    const bays = 8;
+    for (let i = 0; i <= bays; i++) {
+      const z = z0 + ((z1 - z0) * i) / bays;
+      if (z > doorL - 0.12 && z < doorR + 0.12) continue;
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, ROOM.h - 0.5, 0.1), MAT.blackMetal);
+      mullion.position.set(x, (ROOM.h - 0.5) / 2 + 0.16, z);
+      g.add(mullion);
+    }
+
+    [[z0, doorL], [doorR, z1]].forEach(function (span) {
+      const width = span[1] - span[0];
+      if (width <= 0.2) return;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, ROOM.h - 0.66), MAT.glass);
+      pane.rotation.y = -Math.PI / 2;
+      pane.position.set(x - 0.03, (ROOM.h - 0.66) / 2 + 0.16, (span[0] + span[1]) / 2);
+      pane.renderOrder = 3;
+      g.add(pane);
+    });
+
+    /* the doorway: two posts, a lintel, and the door standing open */
+    [doorL, doorR].forEach(function (z) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, ROOM.h - 0.5, 0.12), MAT.blackMetal);
+      post.position.set(x, (ROOM.h - 0.5) / 2 + 0.16, z);
+      g.add(post);
+    });
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, MEETING_DOOR.w), MAT.blackMetal);
+    lintel.position.set(x, ROOM.h - 0.62, MEETING_DOOR.z);
+    g.add(lintel);
+
+    const door = new THREE.Group();
+    const leafW = MEETING_DOOR.w - 0.12;
+    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(leafW, ROOM.h - 0.92), MAT.glass);
+    leaf.rotation.y = Math.PI / 2;
+    leaf.position.set(0, (ROOM.h - 0.92) / 2, -leafW / 2);
+    leaf.renderOrder = 3;
+    door.add(leaf);
+    const stile = new THREE.Mesh(new THREE.BoxGeometry(0.045, ROOM.h - 0.92, 0.045), MAT.blackMetal);
+    stile.position.set(0, (ROOM.h - 0.92) / 2, -leafW);
+    door.add(stile);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, leafW), MAT.blackMetal);
+    rail.position.set(0, ROOM.h - 0.94, -leafW / 2);
+    door.add(rail);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.36, 0.035), MAT.chrome);
+    handle.position.set(0.06, 1.02, -leafW + 0.14);
+    door.add(handle);
+    door.position.set(x - 0.02, 0.16, doorL);
+    door.rotation.y = -1.18;
+    g.add(door);
+
+    return g;
+  }
+
+  /* -------------------------------------------------------- meeting room */
+  /* A real room on the same floor: a long walnut table, eight chairs, a board
+     with the week on it, a screen at the head, and the same warm/cold lighting
+     language as the rest of the floor. */
+  function buildMeetingRoom() {
+    const g = new THREE.Group();
+    const { x0, x1, z0, z1 } = MEETING;
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    const tableX = cx - 0.25;
+    const tableZ = cz + 0.35;
+    const tW = 1.55;
+    const tL = 4.4;
+
+    /* the walls that are not glass */
+    const boardWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, ROOM.h, z1 - z0), MAT.stone);
+    boardWall.position.set(x1 + 0.12, ROOM.h / 2, cz);
+    boardWall.receiveShadow = true;
+    g.add(boardWall);
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.24, ROOM.h, 0.24), MAT.stone);
+    backWall.position.set(cx, ROOM.h / 2, z0 - 0.12);
+    backWall.receiveShadow = true;
+    g.add(backWall);
+
+    /* the lounge side: glass, so the room reads from the front of the floor */
+    const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, ROOM.h - 0.6), MAT.glass);
+    frontGlass.position.set(cx, (ROOM.h - 0.6) / 2 + 0.16, z1);
+    frontGlass.renderOrder = 3;
+    g.add(frontGlass);
+    const frontHead = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.16, 0.16), MAT.blackMetal);
+    frontHead.position.set(cx, ROOM.h - 0.08, z1);
+    g.add(frontHead);
+    const frontFoot = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.16, 0.16), MAT.blackMetal);
+    frontFoot.position.set(cx, 0.08, z1);
+    g.add(frontFoot);
+    for (let i = 0; i <= 3; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, ROOM.h - 0.3, 0.09), MAT.blackMetal);
+      post.position.set(x0 + ((x1 - x0) * i) / 3, (ROOM.h - 0.3) / 2 + 0.14, z1);
+      g.add(post);
+    }
+
+    /* the ceiling: a soffit round the edge, the way the main floor does it,
+       so the camera can still look down into the room */
+    [-1, 1].forEach(function (side) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.26, 1.0), MAT.wallDark);
+      band.position.set(cx, ROOM.h + 0.13, side < 0 ? z0 + 0.5 : z1 - 0.5);
+      g.add(band);
+      const sideBand = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.26, z1 - z0), MAT.wallDark);
+      sideBand.position.set(side < 0 ? x0 + 0.5 : x1 - 0.5, ROOM.h + 0.13, cz);
+      g.add(sideBand);
+    });
+
+    /* the board on the far wall, with a steel frame and a tray */
+    const boardW = 3.5;
+    const boardH = 1.75;
+    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06, boardH + 0.12, boardW + 0.12), MAT.steel);
+    boardFrame.position.set(x1 - 0.02, 1.85, tableZ);
+    g.add(boardFrame);
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(boardW, boardH),
+      keep(new THREE.MeshStandardMaterial({ map: TEX.board, roughness: 0.42, metalness: 0.0, envMapIntensity: 0.4 })),
+    );
+    board.rotation.y = -Math.PI / 2;
+    board.position.set(x1 - 0.06, 1.85, tableZ);
+    g.add(board);
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, boardW), MAT.steel);
+    tray.position.set(x1 - 0.08, 0.95, tableZ);
+    g.add(tray);
+    const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.14, 8), MAT.blackMetal);
+    marker.rotation.z = Math.PI / 2;
+    marker.position.set(x1 - 0.08, 0.97, tableZ - 0.3);
+    g.add(marker);
+
+    /* the screen at the head of the table, on the back wall */
+    const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.98, 1.16, 0.06), MAT.plastic);
+    tvFrame.position.set(tableX, 1.86, z0 + 0.05);
+    g.add(tvFrame);
+    const tv = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.86, 1.04),
+      keep(new THREE.MeshStandardMaterial({
+        map: screenMap('#4a7ec8', 9),
+        emissive: new THREE.Color(0x2b5fa8),
+        emissiveMap: screenMap('#4a7ec8', 9),
+        emissiveIntensity: 0.7,
+        roughness: 0.3,
+        metalness: 0.0,
+        envMapIntensity: 0.4,
+      })),
+    );
+    tv.position.set(tableX, 1.86, z0 + 0.09);
+    g.add(tv);
+    const tvBar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.04, 0.04), LED_COOL);
+    tvBar.position.set(tableX, 1.26, z0 + 0.09);
+    g.add(tvBar);
+
+    /* the table: walnut on a black spine, a cable tray, 4.4 m of it */
+    const top = new THREE.Mesh(new THREE.BoxGeometry(tW, 0.07, tL), MAT.wood);
+    top.position.set(tableX, 0.74, tableZ);
+    top.castShadow = true;
+    top.receiveShadow = true;
+    g.add(top);
+    const underTop = new THREE.Mesh(new THREE.BoxGeometry(tW - 0.08, 0.05, tL - 0.08), MAT.blackMetal);
+    underTop.position.set(tableX, 0.69, tableZ);
+    g.add(underTop);
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.66, tL - 0.9), MAT.blackMetal);
+    spine.position.set(tableX, 0.35, tableZ);
+    g.add(spine);
+    [-1, 1].forEach(function (side) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.14), MAT.blackMetal);
+      foot.position.set(tableX, 0.03, tableZ + side * (tL / 2 - 0.75));
+      g.add(foot);
+    });
+    /* a tray of power and ports in the middle of the table */
+    const tray2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.012, 0.7), MAT.plastic);
+    tray2.position.set(tableX, 0.777, tableZ);
+    g.add(tray2);
+
+    /* eight chairs: three a side, one at each end */
+    [-1, 1].forEach(function (side) {
+      [-1.35, 0, 1.35].forEach(function (offset) {
+        const chair = buildMeetingChair();
+        chair.position.set(tableX + side * (tW / 2 + 0.42), 0, tableZ + offset);
+        chair.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        g.add(chair);
+      });
+    });
+    [-1, 1].forEach(function (end) {
+      const chair = buildMeetingChair();
+      chair.position.set(tableX, 0, tableZ + end * (tL / 2 + 0.5));
+      chair.rotation.y = end > 0 ? Math.PI : 0;
+      g.add(chair);
+    });
+
+    /* the pendants: three warm bars over the table, on cables */
+    [-1.35, 0, 1.35].forEach(function (offset) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 1.15), MAT.blackMetal);
+      bar.position.set(tableX, 2.28, tableZ + offset);
+      g.add(bar);
+      const glowBar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.012, 1.05), LED_WARM);
+      glowBar.position.set(tableX, 2.23, tableZ + offset);
+      g.add(glowBar);
+      [-0.42, 0.42].forEach(function (end) {
+        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1.66, 6), MAT.blackMetal);
+        cable.position.set(tableX, 3.11, tableZ + offset + end);
+        g.add(cable);
+      });
+    });
+
+    /* the light the room actually gets: one soft warm point over the table */
+    const lamp = new THREE.PointLight(0xffd9b0, 1.5, 16, 2);
+    lamp.position.set(tableX, 2.6, tableZ);
+    g.add(lamp);
+
+    /* a cove along the board wall, and downlights in the soffit */
+    const cove = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, z1 - z0 - 1.6), LED_COOL);
+    cove.position.set(x1 - 0.22, ROOM.h - 0.36, cz);
+    g.add(cove);
+    for (let i = 0; i < 3; i++) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.11, 18), LED_WHITE);
+      disc.rotation.x = Math.PI / 2;
+      disc.position.set(x0 + 0.7 + i * 2.4, ROOM.h - 0.005, z0 + 0.6);
+      g.add(disc);
+    }
+
+    /* a rug under the table, a credenza, a plant in the corner */
+    const rug = new THREE.Mesh(
+      new THREE.PlaneGeometry(tW + 2.2, tL + 1.2),
+      keep(new THREE.MeshStandardMaterial({ color: 0x1a1f2a, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.2 })),
+    );
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(tableX, 0.006, tableZ);
+    rug.receiveShadow = true;
+    g.add(rug);
+
+    const credenza = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 2.0), MAT.woodDark);
+    credenza.position.set(x1 - 0.34, 0.31, z0 + 1.5);
+    credenza.castShadow = true;
+    g.add(credenza);
+    const credenzaTop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 2.06), MAT.wood);
+    credenzaTop.position.set(x1 - 0.34, 0.64, z0 + 1.5);
+    g.add(credenzaTop);
+
+    g.add(planter(x1 - 0.7, z1 - 0.7, true));
+
+    return g;
+  }
+
+  /* A meeting chair: light on purpose, eight of them around the table. */
+  function buildMeetingChair() {
+    const g = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.44), MAT.fabric);
+    seat.position.y = 0.45;
+    seat.castShadow = true;
+    g.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.055), MAT.fabric);
+    back.position.set(0, 0.68, -0.2);
+    back.rotation.x = -0.12;
+    back.castShadow = true;
+    g.add(back);
+    [-1, 1].forEach(function (side) {
+      [-1, 1].forEach(function (end) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.45, 8), MAT.blackMetal);
+        leg.position.set(side * 0.19, 0.225, end * 0.17);
+        g.add(leg);
+      });
+    });
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.02, 0.02), MAT.blackMetal);
+    bar.position.set(0, 0.16, 0.17);
+    g.add(bar);
+    return g;
+  }
+
+  /* --------------------------------------------------------------- lounge */
+  /* The front of the plate, between the meeting room and the window: two low
+     chairs and a table, so the extension is a place and not leftover floor. */
+  function buildLounge() {
+    const g = new THREE.Group();
+    const cx = (MEETING.x0 + MEETING.x1) / 2;
+    const cz = (MEETING.z1 + ROOM.d / 2) / 2;
+
+    const rug = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 3.0),
+      keep(new THREE.MeshStandardMaterial({ color: 0x22262f, roughness: 0.97, metalness: 0.0, envMapIntensity: 0.2 })),
+    );
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(cx, 0.005, cz);
+    g.add(rug);
+
+    [-1, 1].forEach(function (side) {
+      const chair = new THREE.Group();
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.16, 0.72), MAT.fabric);
+      seat.position.y = 0.42;
+      seat.castShadow = true;
+      chair.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.5, 0.16), MAT.fabric);
+      back.position.set(0, 0.62, -0.32);
+      back.castShadow = true;
+      chair.add(back);
+      [-1, 1].forEach(function (arm) {
+        const side2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.72), MAT.fabric);
+        side2.position.set(arm * 0.44, 0.5, 0);
+        chair.add(side2);
+      });
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.64), MAT.blackMetal);
+      plinth.position.y = 0.19;
+      chair.add(plinth);
+      chair.position.set(cx + side * 1.35, 0, cz);
+      chair.rotation.y = side * -0.35;
+      g.add(chair);
+    });
+
+    const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.06, 28), MAT.wood);
+    tableTop.position.set(cx, 0.4, cz);
+    tableTop.castShadow = true;
+    g.add(tableTop);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.38, 14), MAT.blackMetal);
+    stem.position.set(cx, 0.19, cz);
+    g.add(stem);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.03, 24), MAT.blackMetal);
+    foot.position.set(cx, 0.015, cz);
+    g.add(foot);
+
+    g.add(planter(MEETING.x1 - 0.7, ROOM.d / 2 - 0.9, false));
+    return g;
+  }
+
+  /* --------------------------------------------------------- MY's office */
+  /* The corner where the city glass meets the back wall: a glass-walled room
+     of his own, one step up, with the room's best view behind him. */
+  function buildOwnerOffice() {
+    const g = new THREE.Group();
+    const { x0, x1, z0, z1, step } = OFFICE;
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+
+    /* the step up, its lit nosing, and the stone floor it carries */
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, step, z1 - z0), MAT.wallDark);
+    plinth.position.set(cx, step / 2, cz);
+    plinth.receiveShadow = true;
+    g.add(plinth);
+    const nosing = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.06, 0.018, 0.03), LED_WARM);
+    nosing.position.set(cx, step - 0.004, z1 - 0.015);
+    g.add(nosing);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 - 0.03, z1 - z0 - 0.03), MAT.floor);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(cx, step + 0.002, cz);
+    floor.receiveShadow = true;
+    g.add(floor);
+
+    /* ---- the front: glass, with the door at the end nearest the room ---- */
+    const doorL = x1 - 1.35;
+    const doorR = x1 - 0.15;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.14, 0.14), MAT.blackMetal);
+    head.position.set(cx, ROOM.h - 0.07, z1);
+    g.add(head);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.16, 0.14), MAT.blackMetal);
+    foot.position.set(cx, step + 0.08, z1);
+    g.add(foot);
+
+    [[x0, doorL], [doorR, x1]].forEach(function (span) {
+      const width = span[1] - span[0];
+      if (width <= 0.2) return;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, ROOM.h - 0.28 - step), MAT.glass);
+      pane.position.set((span[0] + span[1]) / 2, (ROOM.h - 0.28 - step) / 2 + step + 0.14, z1);
+      pane.renderOrder = 3;
+      g.add(pane);
+    });
+    [x0 + 0.03, doorL, doorR, x1 - 0.03].forEach(function (x) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, ROOM.h - 0.2, 0.09), MAT.blackMetal);
+      post.position.set(x, (ROOM.h - 0.2) / 2 + 0.1, z1);
+      g.add(post);
+    });
+
+    /* the door, standing open into the floor */
+    const door = new THREE.Group();
+    const leafW = doorR - doorL - 0.1;
+    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(leafW, ROOM.h - 0.55 - step), MAT.glass);
+    leaf.position.set(leafW / 2, (ROOM.h - 0.55 - step) / 2 + step + 0.14, 0);
+    leaf.renderOrder = 3;
+    door.add(leaf);
+    const stile = new THREE.Mesh(new THREE.BoxGeometry(0.045, ROOM.h - 0.55 - step, 0.045), MAT.blackMetal);
+    stile.position.set(leafW, (ROOM.h - 0.55 - step) / 2 + step + 0.14, 0);
+    door.add(stile);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.035), MAT.chrome);
+    handle.position.set(leafW - 0.14, 1.02, 0.05);
+    door.add(handle);
+    door.position.set(doorL, 0, z1);
+    door.rotation.y = -1.15;
+    g.add(door);
+
+    /* ---- the side: glass onto the floor ---- */
+    const sideHead = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, z1 - z0), MAT.blackMetal);
+    sideHead.position.set(x1, ROOM.h - 0.07, cz);
+    g.add(sideHead);
+    const sideFoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, z1 - z0), MAT.blackMetal);
+    sideFoot.position.set(x1, step + 0.08, cz);
+    g.add(sideFoot);
+    const sidePane = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, ROOM.h - 0.28 - step), MAT.glass);
+    sidePane.rotation.y = Math.PI / 2;
+    sidePane.position.set(x1 - 0.02, (ROOM.h - 0.28 - step) / 2 + step + 0.14, cz);
+    sidePane.renderOrder = 3;
+    g.add(sidePane);
+    [z0 + 0.03, cz, z1 - 0.03].forEach(function (z) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, ROOM.h - 0.2, 0.09), MAT.blackMetal);
+      post.position.set(x1, (ROOM.h - 0.2) / 2 + 0.1, z);
+      g.add(post);
+    });
+
+    /* ---- his name, on the glass by the door ---- */
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.0, 0.375),
+      keep(new THREE.MeshBasicMaterial({ map: TEX.plate, transparent: true })),
+    );
+    plate.position.set(doorR + 0.62, 1.66, z1 + 0.04);
+    g.add(plate);
+
+    /* ---- the light: a warm cove over the back wall, one downlight on the desk ---- */
+    const cove = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.5, 0.05, 0.05), LED_WARM);
+    cove.position.set(cx, ROOM.h - 0.22, z0 + 0.22);
+    g.add(cove);
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.12, 20), LED_WHITE);
+    spot.rotation.x = Math.PI / 2;
+    spot.position.set(cx, ROOM.h - 0.01, cz + 0.4);
+    g.add(spot);
+    const warm = new THREE.PointLight(0xffd9ae, 2.1, 10, 2);
+    warm.position.set(cx, 2.7, cz + 0.5);
+    g.add(warm);
+    /* a soft wash from the front of the room, so his face is not a silhouette
+       when the camera comes in from the floor */
+    const front = new THREE.PointLight(0xbfd4f0, 1.15, 9, 2);
+    front.position.set(cx + 1.0, 2.3, z1 - 0.5);
+    g.add(front);
+
+    /* ---- the wall behind him: walnut panels, a low credenza, a plant ---- */
+    [-1, 1].forEach(function (side) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 1.4), MAT.woodDark);
+      panel.position.set(x0 + 1.0 + (side > 0 ? 1.5 : 0), 1.3, z0 + 0.1);
+      g.add(panel);
+    });
+
+    const credenza = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.58, 0.42), MAT.woodDark);
+    credenza.position.set(cx - 0.2, step + 0.29, z0 + 0.32);
+    credenza.castShadow = true;
+    g.add(credenza);
+    const credenzaTop = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.04, 0.46), MAT.wood);
+    credenzaTop.position.set(cx - 0.2, step + 0.6, z0 + 0.32);
+    g.add(credenzaTop);
+
+    /* plants in the two back corners, clear of the door and of the sight line
+       from the floor to his desk */
+    g.add(planter(x0 + 0.62, z0 + 0.75, true));
+    g.add(planter(x0 + 0.62, z1 - 0.7, false));
+
+    return g;
+  }
+
   /* ---------------------------------------------------------------- desk */
   /* One screen per state per desk shape, drawn once and reused: a state change
      is a few times a minute, not a few times a frame. */
@@ -984,7 +1517,7 @@ export function createOfficeScene(canvas, options) {
     g.position.set(seat.x, 0, seat.z);
     g.rotation.y = seat.ry;
 
-    const w = seat.lead ? 2.7 : 2.1;
+    const w = seat.owner ? 2.95 : seat.lead ? 2.7 : 2.1;
     const d = 1.05;
     const topY = 0.74;
 
@@ -1112,6 +1645,21 @@ export function createOfficeScene(canvas, options) {
     lamp.position.set(w * 0.42, topY + 0.03, -d * 0.34);
     g.add(lamp);
 
+    /* ---- the owner's plate, on the side the room sees ---- */
+    if (seat.owner) {
+      const brass = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.11, 0.02), MAT.gold);
+      brass.position.set(0, topY - 0.3, -d / 2 + 0.06);
+      brass.rotation.y = Math.PI;
+      g.add(brass);
+      const brassFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.58, 0.09),
+        keep(new THREE.MeshBasicMaterial({ map: TEX.plate, transparent: true })),
+      );
+      brassFace.position.set(0, topY - 0.3, -d / 2 + 0.048);
+      brassFace.rotation.y = Math.PI;
+      g.add(brassFace);
+    }
+
     /* ---- the state light: a strip under the desk edge, a pool on the floor,
        and one point light so the person's face picks it up ---- */
     const stripMat = led(STATES.idle.hex, 1.6);
@@ -1133,7 +1681,7 @@ export function createOfficeScene(canvas, options) {
     light.position.set(0, 1.15, 0.5);
     g.add(light);
 
-    g.add(buildChair());
+    g.add(buildChair(!!seat.owner));
 
     if (seat.lead) {
       /* the CEO's platform: one step up, a lit nosing, and a wider desk */
@@ -1162,8 +1710,9 @@ export function createOfficeScene(canvas, options) {
   }
 
   /* An ergonomic chair: mesh back, arms, gas lift, five-star base. */
-  function buildChair() {
+  function buildChair(exec) {
     const chair = new THREE.Group();
+    const shell = exec ? MAT.leather : MAT.fabric;
     chair.position.set(0, 0, CHAIR_OFFSET);
 
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.09, 0.5), MAT.fabric);
@@ -1178,19 +1727,19 @@ export function createOfficeScene(canvas, options) {
     seatFront.position.set(0, SEAT_Y, 0.25);
     chair.add(seatFront);
 
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.66, 0.07), MAT.fabric);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(exec ? 0.56 : 0.5, exec ? 0.84 : 0.66, 0.07), shell);
     back.position.set(0, SEAT_Y + 0.4, 0.24);
     back.rotation.x = -0.12;
     back.castShadow = true;
     chair.add(back);
 
-    const backFrame = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.02), MAT.blackMetal);
+    const backFrame = new THREE.Mesh(new THREE.BoxGeometry(exec ? 0.58 : 0.52, exec ? 0.86 : 0.68, 0.02), MAT.blackMetal);
     backFrame.position.set(0, SEAT_Y + 0.4, 0.28);
     backFrame.rotation.x = -0.12;
     chair.add(backFrame);
 
-    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.06), MAT.fabric);
-    headrest.position.set(0, SEAT_Y + 0.82, 0.2);
+    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.06), shell);
+    headrest.position.set(0, SEAT_Y + (exec ? 0.96 : 0.82), 0.2);
     headrest.rotation.x = -0.2;
     chair.add(headrest);
 
@@ -1653,10 +2202,10 @@ export function createOfficeScene(canvas, options) {
     moon.position.set(-15, 13, -7);
     moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
-    moon.shadow.camera.left = -14;
-    moon.shadow.camera.right = 14;
-    moon.shadow.camera.top = 14;
-    moon.shadow.camera.bottom = -14;
+    moon.shadow.camera.left = -18;
+    moon.shadow.camera.right = 18;
+    moon.shadow.camera.top = 18;
+    moon.shadow.camera.bottom = -18;
     moon.shadow.camera.near = 1;
     moon.shadow.camera.far = 60;
     moon.shadow.bias = -0.0009;
@@ -1724,6 +2273,23 @@ export function createOfficeScene(canvas, options) {
     desks[person.id] = desk;
     chars.push(ch);
   });
+
+  /* MY: the owner, in his own office. He is not a row, so nothing polls him and
+     no task ever moves him: he is always the owner, and his panel says so. */
+  const ownerDesk = buildDesk(OWNER_SEAT, 8);
+  const owner = buildCharacter(OWNER, OWNER_SEAT);
+  ownerDesk.group.userData.employeeId = OWNER.id;
+  const ownerChair = new THREE.Vector3(0, 0, CHAIR_OFFSET)
+    .applyAxisAngle(new THREE.Vector3(0, 1, 0), OWNER_SEAT.ry);
+  owner.seat.set(OWNER_SEAT.x + ownerChair.x, 0, OWNER_SEAT.z + ownerChair.z);
+  owner.seatY = ownerDesk.seatY;
+  owner.desk = ownerDesk;
+  owner.isOwner = true;
+  owner.state = 'owner';
+  setState(owner, 'owner', OWNER_WORDS[lang]);
+  sit(owner);
+  owner.halo.position.set(owner.seat.x, 0.018, owner.seat.z);
+  chars.push(owner);
 
   const byId = {};
   chars.forEach(function (ch) { byId[ch.id] = ch; });
@@ -1897,6 +2463,16 @@ export function createOfficeScene(canvas, options) {
             { x: -0.42, z: -0.26, e: -0.8 },
           ],
         };
+      case 'owner':
+        /* leaning back, one hand on the desk, looking round the floor he owns */
+        return {
+          lean: -0.14, headX: -0.06 + Math.sin(t * 0.55 + ph) * 0.03,
+          headY: Math.sin(t * 0.32 + ph) * 0.3, headZ: 0,
+          arms: [
+            { x: -0.98, z: 0.44, e: -0.52 },
+            { x: -0.66, z: -0.2, e: -1.02 },
+          ],
+        };
       default:
         return {
           lean: 0.02 + Math.sin(t * 1.5 + ph) * 0.012, headX: 0.06 + Math.sin(t * 0.8 + ph) * 0.05,
@@ -2066,13 +2642,17 @@ export function createOfficeScene(canvas, options) {
   animate();
 
   chars.forEach(function (ch, i) {
+    if (ch.isOwner) return;
     setTimeout(function () {
       walkTo(ch, ch.seat, function () { sit(ch); });
     }, 200 + i * 170);
   });
 
   function redrawAll() {
-    chars.forEach(drawBubble);
+    chars.forEach(function (ch) {
+      if (ch.isOwner) ch.task = OWNER_WORDS[lang];
+      drawBubble(ch);
+    });
   }
 
   if (document.fonts && document.fonts.ready) {
@@ -2107,7 +2687,10 @@ export function createOfficeScene(canvas, options) {
        not a cut. */
     focus: function (id) {
       const ch = id ? byId[id] : null;
-      if (ch) {
+      if (ch && ch.isOwner) {
+        camGoal.target.set(ch.root.position.x + 0.7, 1.1, ch.root.position.z + 1.9);
+        camGoal.dist = 7.6;
+      } else if (ch) {
         camGoal.target.set(ch.root.position.x * 0.72, 1.0, ch.root.position.z * 0.72);
         camGoal.dist = 6.4;
       } else {
