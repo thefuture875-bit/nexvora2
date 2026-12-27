@@ -865,7 +865,7 @@ export function createOfficeScene(canvas, options) {
     g.add(coveHood);
     const backCove = new THREE.Mesh(
       new THREE.BoxGeometry(ROOM.w - 1.4, 0.03, 0.03),
-      keep(new THREE.MeshBasicMaterial({ color: 0xffc98a })),
+      keep(new THREE.MeshBasicMaterial({ color: 0x6f5334 })),
     );
     backCove.position.set(0, ROOM.h - 0.2, -halfD + 0.12);
     g.add(backCove);
@@ -1078,16 +1078,18 @@ export function createOfficeScene(canvas, options) {
     g.add(mezSlab);
 
     /* a fascia under the open edges: without it the slab floats */
-    const mezFascia = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.42, 0.16), MAT.stone);
+    /* the fascia is dark, not stone: lit from below by the cool strip it went
+       pure white and the level read as a glowing shelf */
+    const mezFascia = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.42, 0.16), MAT.wallDark);
     mezFascia.position.set((mez.x0 + mez.x1) / 2, mez.y - 0.21, mez.z1 - 0.08);
     mezFascia.castShadow = true;
     g.add(mezFascia);
-    const mezFasciaSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, mez.z1 - mez.z0), MAT.stone);
+    const mezFasciaSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, mez.z1 - mez.z0), MAT.wallDark);
     mezFasciaSide.position.set(mez.x0 + 0.08, mez.y - 0.21, (mez.z0 + mez.z1) / 2);
     g.add(mezFasciaSide);
 
     /* the edge, lit, so the slab has a line instead of a lip */
-    const mezEdge = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.05, 0.06), LED_WARM);
+    const mezEdge = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.03, 0.05), LED_WARM);
     mezEdge.position.set((mez.x0 + mez.x1) / 2, mez.y + 0.13, mez.z1 - 0.03);
     g.add(mezEdge);
     const mezEdgeSide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, mez.z1 - mez.z0), LED_WARM);
@@ -1116,7 +1118,10 @@ export function createOfficeScene(canvas, options) {
       column.castShadow = true;
       g.add(column);
     });
-    const underGlow = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0 - 0.4, 0.04, 0.05), LED_COOL);
+    const underGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(mez.x1 - mez.x0 - 0.4, 0.025, 0.04),
+      keep(new THREE.MeshBasicMaterial({ color: 0x9fc0e0 })),
+    );
     underGlow.position.set((mez.x0 + mez.x1) / 2, mez.y - 0.16, mez.z1 - 0.2);
     g.add(underGlow);
 
@@ -1163,6 +1168,14 @@ export function createOfficeScene(canvas, options) {
     [[3.0, -5.0, 0], [5.2, -5.0, 0], [7.2, -5.0, 0]].forEach(function (d, i) {
       const desk = buildDesk({ x: d[0], z: d[1], ry: Math.PI, lead: false }, 20 + i);
       desk.group.position.y = mez.y + 0.12;
+      /* seen from the floor these screens are 4m up against the night glass,
+         and at full emissive they burn out into white silhouettes: half power
+         keeps the desks lit without turning them into lamps */
+      desk.group.traverse(function (node) {
+        if (node.isMesh && node.material && node.material.emissiveIntensity !== undefined) {
+          node.material.emissiveIntensity *= 0.4;
+        }
+      });
       g.add(desk.group);
       const chair = buildMeetingChair();
       chair.position.set(d[0], mez.y + 0.12, d[1] + 0.85);
@@ -1181,6 +1194,23 @@ export function createOfficeScene(canvas, options) {
       leg.position.set(bx, mez.y + 0.17, -1.4);
       g.add(leg);
     });
+
+    /* the right-hand row gets the same treatment as the middle of the plate:
+       a runner under the desks, so that side of the floor is a zone instead of
+       a bright empty run of stone */
+    const rightRunner = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 7.6), keep(new THREE.MeshStandardMaterial({
+      color: 0x2b2721, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.2,
+    })));
+    rightRunner.rotation.x = -Math.PI / 2;
+    rightRunner.position.set(6.85, 0.026, 0.6);
+    rightRunner.receiveShadow = true;
+    g.add(rightRunner);
+    const rightRunnerEdge = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 7.8), keep(new THREE.MeshStandardMaterial({
+      color: 0x39332a, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.18,
+    })));
+    rightRunnerEdge.rotation.x = -Math.PI / 2;
+    rightRunnerEdge.position.set(6.85, 0.014, 0.6);
+    g.add(rightRunnerEdge);
 
     /* ---- the middle of the plate: a runner and two planters, so the floor
        between the desks is a place and not leftover space ---- */
