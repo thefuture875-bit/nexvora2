@@ -124,11 +124,18 @@ export function applySurfaces(MAT, surfaces, renderer) {
 
   if (surfaces.plaster && MAT.stone) {
     const s = surfaces.plaster;
+    /* the plaster tiles are mottled: at a big repeat the patches read as
+       stains on the wall, so tile it fine and lift the base colour until it
+       is texture rather than grime */
+    if (s.map) s.map.repeat.set(9, 6);
+    if (s.normalMap) s.normalMap.repeat.set(9, 6);
+    if (s.roughnessMap) s.roughnessMap.repeat.set(9, 6);
     MAT.stone.map = s.map;
     MAT.stone.normalMap = s.normalMap;
-    MAT.stone.normalScale = new THREE.Vector2(0.5, 0.5);
+    MAT.stone.normalScale = new THREE.Vector2(0.35, 0.35);
     MAT.stone.roughnessMap = s.roughnessMap;
-    MAT.stone.roughness = 1.0;
+    MAT.stone.color = new THREE.Color(0xcdc9c1);
+    MAT.stone.roughness = 0.95;
     MAT.stone.metalness = 0.02;
     MAT.stone.needsUpdate = true;
   }

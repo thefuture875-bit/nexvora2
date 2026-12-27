@@ -857,8 +857,17 @@ export function createOfficeScene(canvas, options) {
     signFrame.position.set(0, 1.72, -halfD + 0.06);
     g.add(signFrame);
 
-    const backCove = new THREE.Mesh(new THREE.BoxGeometry(ROOM.w - 1.2, 0.06, 0.06), LED_WARM);
-    backCove.position.set(0, ROOM.h - 0.18, -halfD + 0.1);
+    /* a warm cove washing the top of the stone: the strip itself is thin and
+       sits inside a hood, so it reads as light on the wall rather than a white
+       bar across the top of the frame */
+    const coveHood = new THREE.Mesh(new THREE.BoxGeometry(ROOM.w - 1.2, 0.16, 0.22), MAT.wallDark);
+    coveHood.position.set(0, ROOM.h - 0.08, -halfD + 0.2);
+    g.add(coveHood);
+    const backCove = new THREE.Mesh(
+      new THREE.BoxGeometry(ROOM.w - 1.4, 0.03, 0.03),
+      keep(new THREE.MeshBasicMaterial({ color: 0xffc98a })),
+    );
+    backCove.position.set(0, ROOM.h - 0.2, -halfD + 0.12);
     g.add(backCove);
 
     /* vertical walnut fins on the back wall, either side of the sign */
@@ -991,7 +1000,7 @@ export function createOfficeScene(canvas, options) {
        the room: the frame reads as a dark band over a beige box. A full lid
        closes it, and gives the coves something to hang from. */
     const lid = new THREE.Mesh(new THREE.BoxGeometry(ROOM.w + 0.8, 0.2, ROOM.d + 0.8), MAT.wallDark);
-    lid.position.set(0, ROOM.h + 0.36, 0);
+    lid.position.set(0, ROOM.h + 0.1, 0);
     lid.receiveShadow = true;
     g.add(lid);
 
@@ -1128,6 +1137,15 @@ export function createOfficeScene(canvas, options) {
         g.add(nosing);
       }
     }
+    const landing = new THREE.Mesh(new THREE.BoxGeometry(stair.w, 0.16, 0.7), MAT.stone);
+    landing.position.set(stair.x, mez.y - 0.08, mez.z1 - 0.35);
+    landing.castShadow = true;
+    landing.receiveShadow = true;
+    g.add(landing);
+    const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.12, mez.y + 0.1, stair.steps * stair.run), MAT.wallDark);
+    stringer.position.set(stair.x + stair.w / 2 - 0.06, mez.y / 2, stair.z0 + (stair.steps * stair.run) / 2);
+    g.add(stringer);
+
     const stairGlass = new THREE.Mesh(
       new THREE.PlaneGeometry(stair.steps * stair.run, 1.0),
       MAT.glass,
@@ -1140,6 +1158,16 @@ export function createOfficeScene(canvas, options) {
     stairRail.position.set(stair.x - stair.w / 2, mez.y / 2 + 1.05, stair.z0 + (stair.steps * stair.run) / 2);
     stairRail.rotation.x = -Math.atan2(mez.y, stair.steps * stair.run);
     g.add(stairRail);
+
+    /* three desks up there, so the level reads as a floor and not a shelf */
+    [[3.0, -5.0, 0], [5.2, -5.0, 0], [7.2, -5.0, 0]].forEach(function (d, i) {
+      const desk = buildDesk({ x: d[0], z: d[1], ry: Math.PI, lead: false }, 20 + i);
+      desk.group.position.y = mez.y + 0.12;
+      g.add(desk.group);
+      const chair = buildMeetingChair();
+      chair.position.set(d[0], mez.y + 0.12, d[1] + 0.85);
+      g.add(chair);
+    });
 
     /* a little life up there: two planters and a bench along the rail */
     g.add(planter(2.2, -5.4, true));
@@ -1194,8 +1222,23 @@ export function createOfficeScene(canvas, options) {
       g.add(chair);
     });
 
+    /* the front-left corner: a bench and a planter, so the approach to the
+       floor is furnished and not a stretch of empty stone */
+    const frontBench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.55), MAT.wood);
+    frontBench.position.set(-4.2, 0.46, 6.1);
+    frontBench.castShadow = true;
+    g.add(frontBench);
+    [-5.3, -3.1].forEach(function (bx) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.45), MAT.blackMetal);
+      leg.position.set(bx, 0.2, 6.1);
+      g.add(leg);
+    });
+    const benchStrip = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.012, 0.04), LED_WARM);
+    benchStrip.position.set(-4.2, 0.465, 6.36);
+    g.add(benchStrip);
+
     /* ---- plants: four tall planters, the only green in the room ---- */
-    [[-7.6, 6.1], [7.6, -6.1], [7.6, 6.1], [-7.6, -6.1]].forEach(function (p, i) {
+    [[-7.6, 6.1], [7.6, -6.1], [7.6, 6.1], [-7.6, -6.1], [-6.9, 3.2]].forEach(function (p, i) {
       g.add(planter(p[0], p[1], i % 2 === 0));
     });
 
