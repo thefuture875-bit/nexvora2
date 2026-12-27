@@ -1074,6 +1074,36 @@ export function createOfficeScene(canvas, options) {
     underGlow.position.set((mez.x0 + mez.x1) / 2, mez.y - 0.16, mez.z1 - 0.2);
     g.add(underGlow);
 
+    /* ---- the stair: a straight flight up the right-hand wall, so the
+       mezzanine is a level people use and not a shelf ---- */
+    const stair = { x: mez.x1 - 0.85, z0: mez.z1 + 0.1, steps: 13, rise: mez.y / 13, run: 0.34, w: 1.5 };
+    for (let i = 0; i < stair.steps; i++) {
+      const top = (i + 1) * stair.rise;
+      const step = new THREE.Mesh(new THREE.BoxGeometry(stair.w, top, stair.run + 0.01), MAT.stone);
+      step.position.set(stair.x, top / 2, stair.z0 + i * stair.run);
+      step.castShadow = true;
+      step.receiveShadow = true;
+      g.add(step);
+      /* a nosing of light on every other step, so the flight reads at a glance */
+      if (i % 2 === 0) {
+        const nosing = new THREE.Mesh(new THREE.BoxGeometry(stair.w - 0.06, 0.012, 0.03), LED_WARM);
+        nosing.position.set(stair.x, top + 0.006, stair.z0 + i * stair.run - stair.run / 2);
+        g.add(nosing);
+      }
+    }
+    const stairGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(stair.steps * stair.run, 1.0),
+      MAT.glass,
+    );
+    stairGlass.rotation.y = Math.PI / 2;
+    stairGlass.position.set(stair.x - stair.w / 2, mez.y / 2 + 0.55, stair.z0 + (stair.steps * stair.run) / 2);
+    stairGlass.rotation.z = 0;
+    g.add(stairGlass);
+    const stairRail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, stair.steps * stair.run), MAT.blackMetal);
+    stairRail.position.set(stair.x - stair.w / 2, mez.y / 2 + 1.05, stair.z0 + (stair.steps * stair.run) / 2);
+    stairRail.rotation.x = -Math.atan2(mez.y, stair.steps * stair.run);
+    g.add(stairRail);
+
     /* a little life up there: two planters and a bench along the rail */
     g.add(planter(2.2, -5.4, true));
     g.add(planter(7.4, -5.4, false));
@@ -2879,6 +2909,11 @@ camGoal.el = 0.17;
         camGoal.dist = 4.6;
         camGoal.el = 0.09;
         cam.az = 1.02;
+      } else if (name === 'mezz') {
+        camGoal.target.set(7.2, 2.2, -2.2);
+        camGoal.dist = 8.0;
+        camGoal.el = 0.06;
+        cam.az = -1.05;
       } else if (name === 'owner') {
         camGoal.target.set(-6.45, 1.12, -5.45);
         camGoal.dist = 3.3;
