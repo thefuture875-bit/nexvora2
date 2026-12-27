@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
+import { cookies } from 'next/headers';
+import { LANG_COOKIE, dirFor, parseLang } from '@/lib/world/i18n';
 import './world.css';
 
 const display = localFont({ src: [{ path: '../../fonts/SpaceGrotesk-latin.woff2', weight: '500 700', style: 'normal' }], variable: '--font-display', display: 'swap' });
@@ -23,10 +25,12 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#050C18' };
 
-export default function WorldLayout({ children }: { children: React.ReactNode }) {
+/** The language is a cookie, so every world page renders in the owner's language with the right direction. */
+export default async function WorldLayout({ children }: { children: React.ReactNode }) {
+  const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
   return (
-    <html lang="en" dir="ltr" className={`${display.variable} ${body.variable} ${arabic.variable}`}>
-      <body>{children}</body>
+    <html lang={lang} dir={dirFor(lang)} className={`${display.variable} ${body.variable} ${arabic.variable}`}>
+      <body className={lang === 'ar' ? 'world-ar' : 'world-en'}>{children}</body>
     </html>
   );
 }
