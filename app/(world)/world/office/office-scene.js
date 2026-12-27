@@ -1035,13 +1035,18 @@ export function createOfficeScene(canvas, options) {
     /* three long slots across the ceiling: at 7.2m the lid is a dark band in
        every frame unless something is lighting it */
     [-4.2, 0.2, 4.4].forEach(function (z) {
-      const slot = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.05, 0.1), LED_WHITE);
+      /* the slots wash the lid right above them: at full white the ceiling read
+         as a blown band over the back wall, so they run dimmer and cooler */
+      const slot = new THREE.Mesh(
+        new THREE.BoxGeometry(12.5, 0.05, 0.1),
+        keep(new THREE.MeshBasicMaterial({ color: 0x9fb6d4 })),
+      );
       slot.position.set(0, ROOM.h - 0.04, z);
       g.add(slot);
       const glow = new THREE.Mesh(
         new THREE.BoxGeometry(12.5, 0.02, 0.6),
         keep(new THREE.MeshBasicMaterial({
-          color: 0xbfd8ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false,
+          color: 0xbfd8ff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false,
         })),
       );
       glow.position.set(0, ROOM.h - 0.06, z);
