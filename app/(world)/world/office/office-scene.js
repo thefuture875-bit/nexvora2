@@ -655,7 +655,7 @@ export function createOfficeScene(canvas, options) {
   const target = new THREE.Vector3(2.1, 0.95, 0.5);
   const cam = { az: 0.02, el: 0.155, dist: 12.7 };
   const target0 = target.clone();
-  const camGoal = { target: target.clone(), dist: null };
+  const camGoal = { target: target.clone(), dist: null, el: null };
 
   function placeCamera() {
     const ce = Math.cos(cam.el);
@@ -1459,6 +1459,21 @@ export function createOfficeScene(canvas, options) {
     plate.position.set(doorR + 0.62, 1.66, z1 + 0.04);
     g.add(plate);
 
+    /* ---- a lit ceiling over his desk: the room reads as his from the floor ---- */
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.8, 0.07, z1 - z0 - 0.9), MAT.wallDark);
+    ceiling.position.set(cx, ROOM.h - 0.46, cz + 0.15);
+    g.add(ceiling);
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(x1 - x0 - 1.0, z1 - z0 - 1.1),
+      led(0xdfeaff, 0.95),
+    );
+    panel.rotation.x = Math.PI / 2;
+    panel.position.set(cx, ROOM.h - 0.5, cz + 0.15);
+    g.add(panel);
+    const panelWarm = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.95, 0.03, z1 - z0 - 1.05), LED_WARM);
+    panelWarm.position.set(cx, ROOM.h - 0.505, cz + 0.15);
+    g.add(panelWarm);
+
     /* ---- the light: a warm cove over the back wall, one downlight on the desk ---- */
     const cove = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.5, 0.05, 0.05), LED_WARM);
     cove.position.set(cx, ROOM.h - 0.22, z0 + 0.22);
@@ -1467,9 +1482,12 @@ export function createOfficeScene(canvas, options) {
     spot.rotation.x = Math.PI / 2;
     spot.position.set(cx, ROOM.h - 0.01, cz + 0.4);
     g.add(spot);
-    const warm = new THREE.PointLight(0xffd9ae, 2.1, 10, 2);
-    warm.position.set(cx, 2.7, cz + 0.5);
+    const warm = new THREE.PointLight(0xffd9ae, 2.6, 11, 2);
+    warm.position.set(cx, 2.5, cz + 0.6);
     g.add(warm);
+    const deskLight = new THREE.PointLight(0xffe6c6, 1.5, 6, 2);
+    deskLight.position.set(OWNER_SEAT.x, 2.05, OWNER_SEAT.z + 0.5);
+    g.add(deskLight);
     /* a soft wash from the front of the room, so his face is not a silhouette
        when the camera comes in from the floor */
     const front = new THREE.PointLight(0xbfd4f0, 1.15, 9, 2);
@@ -1494,7 +1512,7 @@ export function createOfficeScene(canvas, options) {
     /* plants in the two back corners, clear of the door and of the sight line
        from the floor to his desk */
     g.add(planter(x0 + 0.62, z0 + 0.75, true));
-    g.add(planter(x0 + 0.62, z1 - 0.7, false));
+    g.add(planter(x1 - 0.62, z0 + 0.85, false));
 
     return g;
   }
@@ -1548,17 +1566,24 @@ export function createOfficeScene(canvas, options) {
     modesty.position.set(0, topY - 0.28, -d / 2 + 0.08);
     g.add(modesty);
 
-    /* ---- monitors: a clamped arm, a main screen, a second one angled in ---- */
+    /* ---- monitors: a clamped arm, a main screen, a second one angled in ----
+       The owner's screen sits smaller and off to one side of the desk, the way
+       a desk with a visitor in front of it is arranged, so his face is not
+       hidden behind the panel when the camera comes to him. */
+    const monX = seat.owner ? -w * 0.37 : -w * 0.24;
+    const monY = seat.owner ? topY + 0.3 : topY + 0.44;
+    const monS = seat.owner ? 0.78 : 1.0;
+
     const armBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.03, 16), MAT.blackMetal);
-    armBase.position.set(-w * 0.24, topY + 0.03, -d * 0.36);
+    armBase.position.set(monX, topY + 0.03, -d * 0.36);
     g.add(armBase);
 
     const armPost = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.42, 12), MAT.blackMetal);
-    armPost.position.set(-w * 0.24, topY + 0.24, -d * 0.36);
+    armPost.position.set(monX, topY + 0.24, -d * 0.36);
     g.add(armPost);
 
     const armBar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.035, 0.035), MAT.blackMetal);
-    armBar.position.set(-w * 0.24 + 0.18, topY + 0.44, -d * 0.36);
+    armBar.position.set(monX + 0.18, topY + 0.44, -d * 0.36);
     g.add(armBar);
 
     const screenMat = keep(new THREE.MeshStandardMaterial({
@@ -1572,32 +1597,36 @@ export function createOfficeScene(canvas, options) {
     }));
 
     const main = new THREE.Group();
-    main.position.set(-w * 0.24 + 0.02, topY + 0.44, -d * 0.34);
-    const mainBezel = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.58, 0.03), MAT.plastic);
+    main.position.set(monX + 0.02, monY, -d * 0.34);
+    const mainBezel = new THREE.Mesh(new THREE.BoxGeometry(monS, monS * 0.58, 0.03), MAT.plastic);
     mainBezel.position.y = 0.12;
     mainBezel.castShadow = true;
     main.add(mainBezel);
-    const mainScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.53), screenMat);
+    const mainScreen = new THREE.Mesh(new THREE.PlaneGeometry(monS * 0.95, monS * 0.53), screenMat);
     mainScreen.position.set(0, 0.12, 0.017);
     main.add(mainScreen);
     main.rotation.y = 0.16;
     g.add(main);
 
-    const second = new THREE.Group();
-    second.position.set(w * 0.3, topY + 0.4, -d * 0.3);
-    const secondBezel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.025), MAT.plastic);
-    second.add(secondBezel);
-    const secondScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.28), screenMat);
-    secondScreen.position.z = 0.014;
-    second.add(secondScreen);
-    const secondPost = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 10), MAT.blackMetal);
-    secondPost.position.set(0, -0.32, -0.02);
-    second.add(secondPost);
-    const secondFoot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.015, 0.14), MAT.blackMetal);
-    secondFoot.position.set(0, -0.48, 0.02);
-    second.add(secondFoot);
-    second.rotation.y = -0.42;
-    g.add(second);
+    /* the owner gets one screen: a desk with visitors in front of it does not
+       want a second panel facing them */
+    if (!seat.owner) {
+      const second = new THREE.Group();
+      second.position.set(w * 0.3, topY + 0.4, -d * 0.3);
+      const secondBezel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.025), MAT.plastic);
+      second.add(secondBezel);
+      const secondScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.28), screenMat);
+      secondScreen.position.z = 0.014;
+      second.add(secondScreen);
+      const secondPost = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 10), MAT.blackMetal);
+      secondPost.position.set(0, -0.32, -0.02);
+      second.add(secondPost);
+      const secondFoot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.015, 0.14), MAT.blackMetal);
+      secondFoot.position.set(0, -0.48, 0.02);
+      second.add(secondFoot);
+      second.rotation.y = -0.42;
+      g.add(second);
+    }
 
     /* ---- keyboard, mouse, mug, notebook ---- */
     const keys = new THREE.Mesh(
@@ -2495,14 +2524,19 @@ export function createOfficeScene(canvas, options) {
     const t = clock.elapsedTime;
 
     /* the camera easing toward wherever it was sent */
-    if (camGoal.dist !== null || !camGoal.target.equals(target)) {
+    if (camGoal.dist !== null || camGoal.el !== null || !camGoal.target.equals(target)) {
       const k = 1 - Math.exp(-dt * 3.2);
       target.lerp(camGoal.target, k);
       if (camGoal.dist !== null) cam.dist += (camGoal.dist - cam.dist) * k;
+      if (camGoal.el !== null) cam.el += (camGoal.el - cam.el) * k;
       if (target.distanceTo(camGoal.target) < 0.01 && camGoal.dist !== null && Math.abs(camGoal.dist - cam.dist) < 0.02) {
         target.copy(camGoal.target);
         cam.dist = camGoal.dist;
         camGoal.dist = null;
+        if (camGoal.el !== null && Math.abs(camGoal.el - cam.el) < 0.02) {
+          cam.el = camGoal.el;
+          camGoal.el = null;
+        }
       }
       placeCamera();
     }
@@ -2688,14 +2722,17 @@ export function createOfficeScene(canvas, options) {
     focus: function (id) {
       const ch = id ? byId[id] : null;
       if (ch && ch.isOwner) {
-        camGoal.target.set(ch.root.position.x + 0.7, 1.1, ch.root.position.z + 1.9);
-        camGoal.dist = 7.6;
+        camGoal.target.set(ch.root.position.x + 0.3, 1.15, ch.root.position.z + 1.0);
+        camGoal.dist = 5.4;
+        camGoal.el = 0.26;
       } else if (ch) {
         camGoal.target.set(ch.root.position.x * 0.72, 1.0, ch.root.position.z * 0.72);
         camGoal.dist = 6.4;
+        camGoal.el = 0.17;
       } else {
         camGoal.target.set(target0.x, target0.y, target0.z);
         camGoal.dist = BASE_DIST;
+        camGoal.el = 0.155;
       }
     },
     resize: resize,
