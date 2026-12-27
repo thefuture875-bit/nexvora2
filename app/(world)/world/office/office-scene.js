@@ -1077,13 +1077,13 @@ export function createOfficeScene(canvas, options) {
     /* a little life up there: two planters and a bench along the rail */
     g.add(planter(2.2, -5.4, true));
     g.add(planter(7.4, -5.4, false));
-    const mezBench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.5), MAT.wood);
-    mezBench.position.set(4.6, mez.y + 0.5, -1.4);
+    const mezBench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 0.62), MAT.wood);
+    mezBench.position.set(4.6, mez.y + 0.45, -1.4);
     mezBench.castShadow = true;
     g.add(mezBench);
     [3.2, 6.0].forEach(function (bx) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.4), MAT.blackMetal);
-      leg.position.set(bx, mez.y + 0.22, -1.4);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.5), MAT.blackMetal);
+      leg.position.set(bx, mez.y + 0.17, -1.4);
       g.add(leg);
     });
 
@@ -1093,14 +1093,14 @@ export function createOfficeScene(canvas, options) {
       color: 0x1d2532, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25,
     })));
     runner.rotation.x = -Math.PI / 2;
-    runner.position.set(2.4, 0.012, 1.6);
+    runner.position.set(2.4, 0.03, 1.6);
     runner.receiveShadow = true;
     g.add(runner);
     const runnerEdge = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 7.6), keep(new THREE.MeshStandardMaterial({
       color: 0x2a3446, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.2,
     })));
     runnerEdge.rotation.x = -Math.PI / 2;
-    runnerEdge.position.set(2.4, 0.008, 1.6);
+    runnerEdge.position.set(2.4, 0.018, 1.6);
     g.add(runnerEdge);
 
     /* ---- plants: four tall planters, the only green in the room ---- */
