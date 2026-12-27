@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import '../globals.css';
+import '../../globals.css';
 import localFont from 'next/font/local';
 import { siteUrl } from '@/lib/seo';
 import { notFound } from 'next/navigation';
@@ -7,14 +7,14 @@ import { isLocale, locales } from '@/lib/content';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 
-const display = localFont({ src: [{ path: '../fonts/SpaceGrotesk-latin.woff2', weight: '500 700', style: 'normal' }], variable: '--font-display', display: 'swap' });
-const body = localFont({ src: [{ path: '../fonts/Inter-latin.woff2', weight: '400 700', style: 'normal' }], variable: '--font-body', display: 'swap' });
+const display = localFont({ src: [{ path: '../../fonts/SpaceGrotesk-latin.woff2', weight: '500 700', style: 'normal' }], variable: '--font-display', display: 'swap' });
+const body = localFont({ src: [{ path: '../../fonts/Inter-latin.woff2', weight: '400 700', style: 'normal' }], variable: '--font-body', display: 'swap' });
 const arabic = localFont({
   src: [
-    { path: '../fonts/IBMPlexSansArabic-400.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/IBMPlexSansArabic-500.woff2', weight: '500', style: 'normal' },
-    { path: '../fonts/IBMPlexSansArabic-600.woff2', weight: '600', style: 'normal' },
-    { path: '../fonts/IBMPlexSansArabic-700.woff2', weight: '700', style: 'normal' },
+    { path: '../../fonts/IBMPlexSansArabic-400.woff2', weight: '400', style: 'normal' },
+    { path: '../../fonts/IBMPlexSansArabic-500.woff2', weight: '500', style: 'normal' },
+    { path: '../../fonts/IBMPlexSansArabic-600.woff2', weight: '600', style: 'normal' },
+    { path: '../../fonts/IBMPlexSansArabic-700.woff2', weight: '700', style: 'normal' },
   ],
   variable: '--font-arabic',
   display: 'swap',
