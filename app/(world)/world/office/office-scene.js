@@ -2024,6 +2024,19 @@ export function createOfficeScene(canvas, options) {
       }
 
       ch.bubble.position.y = (ch.seated ? 1.62 : 1.95) + Math.sin(t * 1.4 + ph) * 0.02;
+
+      /* A tag holds its size on screen instead of growing as the camera comes
+         in, and it is gone when the camera is on top of someone: at a desk the
+         tag of the person behind them would otherwise fill the frame. */
+      const dx = camera.position.x - ch.root.position.x;
+      const dy = camera.position.y - (ch.root.position.y + ch.bubble.position.y);
+      const dz = camera.position.z - ch.root.position.z;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const shrink = Math.min(1, Math.max(0.34, dist / 13));
+      ch.bubble.scale.set(1.25 * shrink, 0.5 * shrink, 1);
+      const fade = (dist - 2.6) / 2.4;
+      ch.bubble.material.opacity = Math.max(0, Math.min(1, fade));
+      ch.bubble.visible = ch.bubble.material.opacity > 0.03;
     });
 
     renderer.render(scene, camera);
