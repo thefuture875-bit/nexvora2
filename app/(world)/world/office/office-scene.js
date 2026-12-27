@@ -41,7 +41,7 @@ const IDLE_WORDS = { ar: 'مستني شغل', en: 'waiting for work' };
 /* ------------------------------------------------------------------ room */
 /* A floor, not a corridor: the CEO at the head, three desks down each wall,
    the COO at the desk facing the room. */
-const ROOM = { w: 17, d: 14, h: 4.0 };
+const ROOM = { w: 17, d: 14, h: 7.2 };
 
 const DESKS = [
   { slug: 'ceo', x: 0, z: -4.9, ry: Math.PI, lead: true },
@@ -75,7 +75,7 @@ const MEETING_DOOR = { z: 0.4, w: 1.4 };
 
 const CHAIR_OFFSET = 0.82;
 const SEAT_Y = 0.46;
-const BASE_DIST = 8.6;
+const BASE_DIST = 11.4;
 const MIN_DIST = 6;
 const MAX_DIST = 28;
 
@@ -653,8 +653,8 @@ export function createOfficeScene(canvas, options) {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
   /* The floor is wider now: MY's office on the left, the meeting room on the
      right. The room camera sits back and centres between them. */
-  const target = new THREE.Vector3(0.8, 1.15, 0.6);
-  const cam = { az: 0.3, el: 0.13, dist: 8.6 };
+  const target = new THREE.Vector3(0.5, 1.7, 0.3);
+  const cam = { az: 0.28, el: 0.19, dist: 11.4 };
   const target0 = target.clone();
   const camGoal = { target: target.clone(), dist: null, el: null };
 
@@ -909,6 +909,28 @@ export function createOfficeScene(canvas, options) {
       cityGroup.add(tower);
     });
 
+    /* A second, denser band of towers behind the first: the city needs depth
+       behind the glass or it reads as wallpaper. Deterministic, so the skyline
+       is the same on every load. */
+    const cityRand = seeded(77);
+    const farTint = keep(new THREE.MeshBasicMaterial({
+      map: TEX.facade, fog: false, color: new THREE.Color(0.75, 0.82, 0.95),
+    }));
+    const nearTint = keep(new THREE.MeshBasicMaterial({
+      map: TEX.facade, fog: false, color: new THREE.Color(1.1, 0.95, 0.8),
+    }));
+    for (let i = 0; i < 34; i++) {
+      const depth = 26 + cityRand() * 40;
+      const z = -46 + cityRand() * 92;
+      const w = 3.5 + cityRand() * 6;
+      const h = 10 + cityRand() * 34;
+      const d = 3.5 + cityRand() * 6;
+      const tower = new THREE.Mesh(towerGeometry, cityRand() > 0.55 ? nearTint : farTint);
+      tower.position.set(-depth, h / 2 - 9, z);
+      tower.scale.set(w, h, d);
+      cityGroup.add(tower);
+    }
+
     /* the glass itself: four panes, a mullion between each, a lit head */
     for (let i = 0; i <= 4; i++) {
       const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, ROOM.h, 0.12), MAT.blackMetal);
@@ -1002,6 +1024,84 @@ export function createOfficeScene(canvas, options) {
         g.add(ring);
       });
     }
+
+    /* ---- the mezzanine: a second level over the right of the plate ----
+       What makes the reference read as a building rather than a room is the
+       volume: a floor that is twice as tall as the people in it, with a level
+       hanging over part of it. The slab leaves the back wall, the sign and MY's
+       office open, so the eye still runs to the end of the floor. */
+    const mez = { x0: 1.2, x1: halfW, z0: -halfD, z1: -0.4, y: 3.75 };
+    const mezSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(mez.x1 - mez.x0, 0.24, mez.z1 - mez.z0),
+      MAT.stone,
+    );
+    mezSlab.position.set((mez.x0 + mez.x1) / 2, mez.y, (mez.z0 + mez.z1) / 2);
+    mezSlab.castShadow = true;
+    mezSlab.receiveShadow = true;
+    g.add(mezSlab);
+
+    /* the edge, lit, so the slab has a line instead of a lip */
+    const mezEdge = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.05, 0.06), LED_WARM);
+    mezEdge.position.set((mez.x0 + mez.x1) / 2, mez.y + 0.13, mez.z1 - 0.03);
+    g.add(mezEdge);
+    const mezEdgeSide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, mez.z1 - mez.z0), LED_WARM);
+    mezEdgeSide.position.set(mez.x0 + 0.03, mez.y + 0.13, (mez.z0 + mez.z1) / 2);
+    g.add(mezEdgeSide);
+
+    /* a glass balustrade on the two open edges */
+    const rail = new THREE.Mesh(new THREE.PlaneGeometry(mez.x1 - mez.x0, 1.0), MAT.glass);
+    rail.position.set((mez.x0 + mez.x1) / 2, mez.y + 0.62, mez.z1);
+    g.add(rail);
+    const railSide = new THREE.Mesh(new THREE.PlaneGeometry(mez.z1 - mez.z0, 1.0), MAT.glass);
+    railSide.rotation.y = Math.PI / 2;
+    railSide.position.set(mez.x0, mez.y + 0.62, (mez.z0 + mez.z1) / 2);
+    g.add(railSide);
+    const railCap = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.06, 0.08), MAT.blackMetal);
+    railCap.position.set((mez.x0 + mez.x1) / 2, mez.y + 1.12, mez.z1);
+    g.add(railCap);
+    const railCapSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, mez.z1 - mez.z0), MAT.blackMetal);
+    railCapSide.position.set(mez.x0, mez.y + 1.12, (mez.z0 + mez.z1) / 2);
+    g.add(railCapSide);
+
+    /* two columns holding it up, and a strip of light under the slab */
+    [2.4, 7.4].forEach(function (cx) {
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, mez.y, 16), MAT.blackMetal);
+      column.position.set(cx, mez.y / 2, mez.z1 - 0.35);
+      column.castShadow = true;
+      g.add(column);
+    });
+    const underGlow = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0 - 0.4, 0.04, 0.05), LED_COOL);
+    underGlow.position.set((mez.x0 + mez.x1) / 2, mez.y - 0.16, mez.z1 - 0.2);
+    g.add(underGlow);
+
+    /* a little life up there: two planters and a bench along the rail */
+    g.add(planter(2.2, -5.4, true));
+    g.add(planter(7.4, -5.4, false));
+    const mezBench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.5), MAT.wood);
+    mezBench.position.set(4.6, mez.y + 0.5, -1.4);
+    mezBench.castShadow = true;
+    g.add(mezBench);
+    [3.2, 6.0].forEach(function (bx) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.4), MAT.blackMetal);
+      leg.position.set(bx, mez.y + 0.22, -1.4);
+      g.add(leg);
+    });
+
+    /* ---- the middle of the plate: a runner and two planters, so the floor
+       between the desks is a place and not leftover space ---- */
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 7.4), keep(new THREE.MeshStandardMaterial({
+      color: 0x1d2532, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25,
+    })));
+    runner.rotation.x = -Math.PI / 2;
+    runner.position.set(2.4, 0.012, 1.6);
+    runner.receiveShadow = true;
+    g.add(runner);
+    const runnerEdge = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 7.6), keep(new THREE.MeshStandardMaterial({
+      color: 0x2a3446, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.2,
+    })));
+    runnerEdge.rotation.x = -Math.PI / 2;
+    runnerEdge.position.set(2.4, 0.008, 1.6);
+    g.add(runnerEdge);
 
     /* ---- plants: four tall planters, the only green in the room ---- */
     [[-7.6, 6.1], [7.6, -6.1], [7.6, 6.1], [-7.6, -6.1]].forEach(function (p, i) {
@@ -2275,12 +2375,12 @@ export function createOfficeScene(canvas, options) {
     keyLight = moon;
 
     /* the ceiling coves: two soft warm fills, no shadows */
-    const warmA = new THREE.PointLight(0xffdcb4, 0.7, 24, 2);
-    warmA.position.set(0, 3.75, -2.4);
+    const warmA = new THREE.PointLight(0xffdcb4, 0.52, 24, 2);
+    warmA.position.set(0, 5.6, -2.4);
     scene.add(warmA);
 
-    const warmB = new THREE.PointLight(0xffdcb4, 0.6, 22, 2);
-    warmB.position.set(0, 3.75, 3.2);
+    const warmB = new THREE.PointLight(0xffdcb4, 0.46, 22, 2);
+    warmB.position.set(0, 5.6, 3.2);
     scene.add(warmB);
 
     /* a cool wash off the glass, so the left side of every face is not black */
@@ -2768,7 +2868,7 @@ export function createOfficeScene(canvas, options) {
       } else {
         camGoal.target.set(target0.x, target0.y, target0.z);
         camGoal.dist = BASE_DIST;
-        camGoal.el = 0.13;
+camGoal.el = 0.17;
       }
     },
     /* A camera preset, for a still: the room, two desks side by side, the
@@ -2787,7 +2887,7 @@ export function createOfficeScene(canvas, options) {
       } else {
         camGoal.target.set(target0.x, target0.y, target0.z);
         camGoal.dist = BASE_DIST;
-        camGoal.el = 0.13;
+camGoal.el = 0.17;
         cam.az = 0.3;
       }
       placeCamera();
