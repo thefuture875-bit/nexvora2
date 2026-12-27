@@ -112,7 +112,7 @@ export function applySurfaces(MAT, surfaces, renderer) {
       MAT.floor.normalScale = new THREE.Vector2(0.35, 0.35);
       MAT.floor.roughnessMap = s.roughnessMap;
       MAT.floor.roughness = 0.52;
-      MAT.floor.color = new THREE.Color(0x8f8b86);
+      MAT.floor.color = new THREE.Color(0x7e7a75);
       MAT.floor.clearcoat = 0.55;
       MAT.floor.metalness = 0.12;
       MAT.floor.clearcoat = 0.55;

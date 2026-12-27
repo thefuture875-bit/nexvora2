@@ -931,6 +931,18 @@ export function createOfficeScene(canvas, options) {
       cityGroup.add(tower);
     }
 
+    /* a haze sheet between the near towers and the far ones: without it the
+       city is one flat field of dots */
+    const haze = new THREE.Mesh(
+      new THREE.PlaneGeometry(120, 60),
+      keep(new THREE.MeshBasicMaterial({
+        color: 0x0b1420, transparent: true, opacity: 0.55, depthWrite: false, fog: false,
+      })),
+    );
+    haze.rotation.y = Math.PI / 2;
+    haze.position.set(-38, 12, 0);
+    cityGroup.add(haze);
+
     /* the glass itself: four panes, a mullion between each, a lit head */
     for (let i = 0; i <= 4; i++) {
       const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, ROOM.h, 0.12), MAT.blackMetal);
@@ -1041,11 +1053,11 @@ export function createOfficeScene(canvas, options) {
     g.add(mezSlab);
 
     /* a fascia under the open edges: without it the slab floats */
-    const mezFascia = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.42, 0.16), MAT.wallDark);
+    const mezFascia = new THREE.Mesh(new THREE.BoxGeometry(mez.x1 - mez.x0, 0.42, 0.16), MAT.stone);
     mezFascia.position.set((mez.x0 + mez.x1) / 2, mez.y - 0.21, mez.z1 - 0.08);
     mezFascia.castShadow = true;
     g.add(mezFascia);
-    const mezFasciaSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, mez.z1 - mez.z0), MAT.wallDark);
+    const mezFasciaSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, mez.z1 - mez.z0), MAT.stone);
     mezFasciaSide.position.set(mez.x0 + 0.08, mez.y - 0.21, (mez.z0 + mez.z1) / 2);
     g.add(mezFasciaSide);
 
@@ -1141,6 +1153,30 @@ export function createOfficeScene(canvas, options) {
     runnerEdge.rotation.x = -Math.PI / 2;
     runnerEdge.position.set(2.4, 0.018, 1.6);
     g.add(runnerEdge);
+
+    /* ---- a communal table on the runner: the middle of the plate is where
+       people talk, not a runway ---- */
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.07, 1.15), MAT.wood);
+    tableTop.position.set(2.4, 0.74, 1.6);
+    tableTop.castShadow = true;
+    tableTop.receiveShadow = true;
+    g.add(tableTop);
+    [-0.95, 0.95].forEach(function (tx) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.71, 0.9), MAT.blackMetal);
+      leg.position.set(2.4 + tx, 0.355, 1.6);
+      leg.castShadow = true;
+      g.add(leg);
+    });
+    const tableStrip = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.015, 0.05), LED_COOL);
+    tableStrip.position.set(2.4, 0.745, 1.6);
+    g.add(tableStrip);
+    /* four chairs, two a side, on the long edges */
+    [[-0.85, -0.95], [0.15, -0.95], [-0.85, 0.95], [0.15, 0.95]].forEach(function (c) {
+      const chair = buildMeetingChair();
+      chair.position.set(2.4 + c[0], 0, 1.6 + c[1]);
+      chair.rotation.y = c[1] > 0 ? Math.PI : 0;
+      g.add(chair);
+    });
 
     /* ---- plants: four tall planters, the only green in the room ---- */
     [[-7.6, 6.1], [7.6, -6.1], [7.6, 6.1], [-7.6, -6.1]].forEach(function (p, i) {
