@@ -320,6 +320,21 @@ export async function report(salonId: string, from: string, to: string, staffId 
   });
 }
 
+export type Look = { id: string; title: string; notes: string; photo_url: string; created_at: string; service_ar: string | null };
+
+/** The look file: what this client had, and the photos of it. */
+export async function clientLooks(salonId: string, clientId: string): Promise<Look[]> {
+  return withSalon(salonId, (client) =>
+    many<Look>(
+      client,
+      `select l.id, l.title, l.notes, l.photo_url, l.created_at, s.name_ar as service_ar
+         from salon.client_looks l left join salon.services s on s.id = l.service_id
+        where l.client_id = $1 order by l.created_at desc limit 40`,
+      [clientId],
+    ),
+  );
+}
+
 export type Tenant = {
   id: string; slug: string; name: string; phone: string; subscription_state: string;
   subscription_price: string; subscription_renews_on: string | null; created_at: string; staff_count: number;

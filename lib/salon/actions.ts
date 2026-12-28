@@ -346,6 +346,24 @@ export async function saveClientAction(formData: FormData): Promise<void> {
   redirect(`/salon/clients${outcome === 'ok' ? '' : `?e=${outcome}`}`);
 }
 
+export async function saveLookAction(formData: FormData): Promise<void> {
+  const user = await requireSalonUser('barber');
+  const salonId = user.salonId as string;
+  const clientId = String(formData.get('clientId') ?? '');
+  const title = String(formData.get('title') ?? '').trim();
+  const notes = String(formData.get('notes') ?? '').trim();
+  const photo = String(formData.get('photo') ?? '').trim();
+  if (!clientId || !title) redirect(`/salon/clients/${clientId}?e=required`);
+  await withSalon(salonId, (client) =>
+    client.query(
+      'insert into salon.client_looks (salon_id, client_id, title, notes, photo_url, created_by) values ($1,$2,$3,$4,$5,$6)',
+      [salonId, clientId, title, notes, photo, user.id],
+    ),
+  );
+  revalidatePath(`/salon/clients/${clientId}`);
+  redirect(`/salon/clients/${clientId}?look=1`);
+}
+
 // ---------------------------------------------------------------- staff
 export async function saveStaffAction(formData: FormData): Promise<void> {
   const user = await requireSalonUser('manager');

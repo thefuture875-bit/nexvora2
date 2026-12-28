@@ -3,8 +3,8 @@ import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import Shell from '@/components/salon/Shell';
 import { currentUser } from '@/lib/salon/auth';
-import { saveClientAction } from '@/lib/salon/actions';
-import { clientDetail, getSalon } from '@/lib/salon/repo';
+import { saveClientAction, saveLookAction } from '@/lib/salon/actions';
+import { clientDetail, clientLooks, getSalon } from '@/lib/salon/repo';
 import { formatDate, formatMoney, formatTime, LANG_COOKIE, parseLang, t } from '@/lib/salon/i18n';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   if (!user.salonId) redirect('/salon/salons');
   const jar = await cookies();
   const lang = parseLang(jar.get(LANG_COOKIE)?.value);
-  const [context, data] = await Promise.all([getSalon(user.salonId), clientDetail(user.salonId, id)]);
+  const [context, data, looks] = await Promise.all([getSalon(user.salonId), clientDetail(user.salonId, id), clientLooks(user.salonId, id)]);
   if (!data) notFound();
   const { client, invoices } = data;
 
@@ -64,6 +64,33 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           </div>
         </section>
       </div>
+
+      <section className="panel" style={{ marginTop: 16 }}>
+        <div className="panel-head"><h2>{t(lang, 'lookFile')}</h2><span style={{ flex: 1 }} /><span className="pill"><span className="num">{looks.length}</span></span></div>
+        <div className="panel-body">
+          {looks.length === 0 ? <div className="empty">{t(lang, 'noLooks')}</div> : (
+            <div className="grid g3">
+              {looks.map((look) => (
+                <div key={look.id} style={{ border: '1px solid var(--s-line)', borderRadius: 12, overflow: 'hidden' }}>
+                  {look.photo_url ? <img src={look.photo_url} alt="" style={{ width: '100%', height: 140, objectFit: 'cover' }} /> : null}
+                  <div style={{ padding: 10 }}>
+                    <div style={{ fontWeight: 600, fontSize: '.9rem' }}>{look.title}</div>
+                    <div style={{ fontSize: '.78rem', color: '#6b7a76' }}>{look.service_ar ?? ''} · {formatDate(look.created_at, lang)}</div>
+                    {look.notes ? <div style={{ fontSize: '.8rem', marginTop: 4 }}>{look.notes}</div> : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <form action={saveLookAction} className="row" style={{ marginTop: 14, gap: 8 }}>
+            <input type="hidden" name="clientId" value={client.id} />
+            <div className="field" style={{ flex: 1 }}><label>{t(lang, 'lookTitle')}</label><input name="title" required /></div>
+            <div className="field" style={{ flex: 1 }}><label>{t(lang, 'notes')}</label><input name="notes" /></div>
+            <div className="field" style={{ flex: 1 }}><label>{t(lang, 'photoUrl')}</label><input name="photo" dir="ltr" placeholder="https://" /></div>
+            <button className="btn primary" type="submit">{t(lang, 'save')}</button>
+          </form>
+        </div>
+      </section>
     </Shell>
   );
 }
