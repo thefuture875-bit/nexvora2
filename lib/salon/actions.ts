@@ -249,9 +249,9 @@ export async function createBookingAction(formData: FormData): Promise<void> {
       const therapist = await one<{ id: string }>(
         client,
         `select r.id from salon.resources r
-          where r.kind = 'therapist' and r.active and r.staff_id = $4
+          where r.kind = 'therapist' and r.active and r.staff_id = $1
           limit 1`,
-        [start.toISOString(), end.toISOString(), salonId, staffId],
+        [staffId],
       );
       if (therapist) chosen.push(therapist.id);
       else return 'slotTaken';

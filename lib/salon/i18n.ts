@@ -232,6 +232,8 @@ const AR: Record<string, string> = {
   role: 'الدور',
   role_platform: 'المالك (NEXVORA)',
   role_owner: 'المالك',
+  role_chairman: 'رئيس مجلس الإدارة',
+  role_partner: 'شريك مالي',
   role_manager: 'المدير',
   role_barber: 'الحلاق',
   role_reception: 'الاستقبال',
