@@ -11,6 +11,7 @@ export type { WorldRepository } from './repository.ts';
 export { SEED_EMPLOYEES, seedEmployees, seedProblems } from './seed.ts';
 export { DEFAULT_LOCK_TIMEOUT_MS, MIGRATION_LOCK_KEY, checksumOf, planMigrations, readMigrations, runMigrations } from './migrate.ts';
 export type { Migration, MigrationClient, MigrationOptions, MigrationPool } from './migrate.ts';
+export { firstParam, isUuid } from './ids.ts';
 export { databaseUrlFromEnv, createRepositoryFromEnv } from './env.ts';
 export * from './ai/index.ts';
 export { runTask } from './run-task.ts';

@@ -172,3 +172,13 @@ test('spend comes back as a number even though numeric is a string', async () =>
   assert.deepEqual(db.calls[0].values, [employeeRow.id, '2026-12-01T00:00:00.000Z']);
   assert.equal(await new PostgresWorldRepository(new FakePg([[]])).spendSince(employeeRow.id as string, new Date()), 0);
 });
+
+test('a malformed id is not sent to the driver at all', async () => {
+  const db = new FakePg();
+  const repository = new PostgresWorldRepository(db);
+  assert.equal(await repository.getTask('not-a-uuid'), null);
+  assert.equal(await repository.getEmployee('not-a-uuid'), null);
+  assert.equal(await repository.claimTask('not-a-uuid'), null);
+  await assert.rejects(() => repository.failTask('not-a-uuid', 'boom'), /task not found/);
+  assert.deepEqual(db.calls, []);
+});

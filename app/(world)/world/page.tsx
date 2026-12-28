@@ -5,6 +5,7 @@ import { SESSION_COOKIE, authConfigFromEnv, verifySession } from '@/lib/world/au
 import { loadConsoleState } from '@/lib/world/console';
 import { FAILURE_COPY } from '@/lib/world/failures';
 import { LANG_COOKIE, formatNumber, formatUsd, otherLang, parseLang, statusLabel, t, type WorldKey } from '@/lib/world/i18n';
+import { firstParam, isUuid } from '@/lib/world/ids';
 import { sharedRepository } from '@/lib/world/server';
 
 const ERRORS: Record<string, WorldKey> = {
@@ -14,8 +15,11 @@ const ERRORS: Record<string, WorldKey> = {
   db: 'dbWriteFailed',
 };
 
-export default async function WorldPage({ searchParams }: { searchParams: Promise<{ task?: string; e?: string }> }) {
+export default async function WorldPage({ searchParams }: { searchParams: Promise<{ task?: string | string[]; e?: string }> }) {
   const params = await searchParams;
+  const rawTask = firstParam(params.task);
+  const taskId = isUuid(rawTask) ? rawTask : null;
+  const invalidTask = Boolean(rawTask) && !taskId;
   const jar = await cookies();
   const lang = parseLang(jar.get(LANG_COOKIE)?.value);
   const auth = authConfigFromEnv();
@@ -23,7 +27,7 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
   if (!session.valid) redirect('/world/login');
 
   // A database that cannot be read is a state this page draws, not an exception it throws.
-  const state = await loadConsoleState({ taskId: params.task, lang, repository: () => sharedRepository() });
+  const state = await loadConsoleState({ taskId, lang, repository: () => sharedRepository() });
   const view = state.status === 'ready' ? state.view : null;
   const message = params.e ? ERRORS[params.e] : undefined;
   const employeeName = new Map((view?.employees ?? []).map((employee) => [employee.id, employee.name]));
@@ -51,7 +55,8 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
           <p className="world-note">{t(lang, 'consoleLede')}</p>
         </section>
 
-        {message ? <p className="world-alert" role="alert">{t(lang, message)}</p> : null}
+          {message ? <p className="world-alert" role="alert">{t(lang, message)}</p> : null}
+          {invalidTask ? <p className="world-alert" role="alert">{t(lang, 'invalidTaskId')}</p> : null}
 
         {state.status === 'no_database' ? (
           <p className="world-panel world-empty">{t(lang, 'noDatabase')}</p>

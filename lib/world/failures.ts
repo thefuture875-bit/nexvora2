@@ -16,5 +16,6 @@ export const FAILURE_COPY: Record<ConsoleFailureKind, { title: WorldKey; body: W
   missing_database: { title: 'dbMissingDatabaseTitle', body: 'dbMissingDatabaseBody' },
   missing_tables: { title: 'dbMissingTablesTitle', body: 'dbMissingTablesBody' },
   outdated_schema: { title: 'dbOutdatedSchemaTitle', body: 'dbOutdatedSchemaBody' },
+  invalid_id: { title: 'dbInvalidIdTitle', body: 'dbInvalidIdBody' },
   unknown: { title: 'dbUnknownTitle', body: 'dbUnknownBody' },
 };

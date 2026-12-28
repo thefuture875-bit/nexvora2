@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { ConflictError, InvalidTransitionError, NotFoundError, WorldError } from './errors.ts';
 import { employeeProblems, normalizeEmployee, usd } from './lifecycle.ts';
+import { isUuid } from './ids.ts';
 import type { WorldRepository } from './repository.ts';
 import type { Employee, Language, LlmCall, ModelRef, NewEmployee, NewLlmCall, NewTask, Provider, Task, TaskFilter, TaskResult } from './types.ts';
 
@@ -148,6 +149,7 @@ export class PostgresWorldRepository implements WorldRepository {
   }
 
   async getEmployee(id: string): Promise<Employee | null> {
+    if (!isUuid(id)) return null;
     const row = await this.one(`select ${EMPLOYEE_COLUMNS} from world_employees where id = $1`, [id]);
     return row ? toEmployee(row) : null;
   }
@@ -181,6 +183,7 @@ export class PostgresWorldRepository implements WorldRepository {
   }
 
   async getTask(id: string): Promise<Task | null> {
+    if (!isUuid(id)) return null;
     const row = await this.one(`select ${TASK_COLUMNS} from world_tasks where id = $1`, [id]);
     return row ? toTask(row) : null;
   }
@@ -206,6 +209,7 @@ export class PostgresWorldRepository implements WorldRepository {
   }
 
   async claimTask(id: string): Promise<Task | null> {
+    if (!isUuid(id)) return null;
     const row = await this.one(
       `update world_tasks set status = 'running', started_at = now(), updated_at = now()
         where id = $1 and status = 'queued' returning ${TASK_COLUMNS}`,
@@ -215,6 +219,7 @@ export class PostgresWorldRepository implements WorldRepository {
   }
 
   private async transition(id: string, next: 'succeeded' | 'failed', extra: string, values: unknown[]): Promise<Task> {
+    if (!isUuid(id)) throw new NotFoundError('task');
     const row = await this.one(
       `update world_tasks set ${extra}, updated_at = now()
         where id = $1 and status = 'running' returning ${TASK_COLUMNS}`,
@@ -242,6 +247,8 @@ export class PostgresWorldRepository implements WorldRepository {
 
   async recordLlmCall(input: NewLlmCall): Promise<LlmCall> {
     if (!Number.isInteger(input.attempt) || input.attempt < 1) throw new ConflictError('attempt must be 1 or more');
+    if (!isUuid(input.taskId)) throw new NotFoundError('task');
+    if (!isUuid(input.employeeId)) throw new NotFoundError('employee');
     try {
       const row = await this.one(
         `insert into world_llm_calls

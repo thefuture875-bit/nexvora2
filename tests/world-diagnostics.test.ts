@@ -20,6 +20,7 @@ test('every failure the console can name maps from the code the driver raised', 
     [withCode('ECONNREFUSED', 'connect ECONNREFUSED 127.0.0.1:5432'), 'unreachable'],
     [withCode('ETIMEDOUT', 'connect ETIMEDOUT'), 'unreachable'],
     [withCode('ERR_INVALID_URL', 'Invalid URL'), 'bad_url'],
+    [withCode('22P02', 'invalid input syntax for type uuid: "abc"'), 'invalid_id'],
     [withCode('XX000', 'something new'), 'unknown'],
     [new Error('no code at all'), 'unknown'],
     ['a thrown string', 'unknown'],
@@ -100,4 +101,17 @@ test('a query that fails at read time is caught the same way, not thrown', async
   assert.equal(state.status, 'failed');
   assert.equal(state.status === 'failed' && state.failure.kind, 'unreachable');
   assert.equal(lines.length, 1);
+});
+
+test('a malformed task id is answered without touching the database', async () => {
+  const memory = new MemoryWorldRepository(SEED_EMPLOYEES);
+  let asked = 0;
+  memory.getTask = async () => {
+    asked += 1;
+    throw new Error('getTask must not be called for a malformed id');
+  };
+  const state = await loadConsoleState({ taskId: 'not-a-uuid', repository: () => memory, env: {} });
+  assert.equal(state.status, 'ready');
+  assert.equal(state.status === 'ready' && state.view.selected, null);
+  assert.equal(asked, 0);
 });

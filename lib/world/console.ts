@@ -1,6 +1,7 @@
 import { authConfigFromEnv, callerKey, createSession, LoginThrottle, requireSession, SESSION_COOKIE, verifyPassword, type AuthConfig } from './auth.ts';
 import { classifyDatabaseError, databaseTarget, redactCredentials, type ConsoleFailure } from './diagnostics.ts';
 import { parseLang, type WorldLang } from './i18n.ts';
+import { isUuid } from './ids.ts';
 import type { WorldRepository } from './repository.ts';
 import { runTask } from './run-task.ts';
 import type { Employee, LlmCall, Task } from './types.ts';
@@ -136,8 +137,9 @@ export async function loadConsole(
   options: { taskId?: string | null; lang?: string | null } = {},
 ): Promise<ConsoleView> {
   const lang = parseLang(options.lang);
+  const taskId = isUuid(options.taskId) ? options.taskId : null;
   const tasks = await repository.listTasks({ limit: 10 });
-  const selected = options.taskId ? await repository.getTask(options.taskId) : null;
+  const selected = taskId ? await repository.getTask(taskId) : null;
   const calls = selected ? await repository.listLlmCalls(selected.id) : [];
   const employees = await repository.listEmployees();
   return { lang, tasks, employees, selected, calls };
