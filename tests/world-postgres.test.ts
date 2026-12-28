@@ -172,3 +172,67 @@ test('spend comes back as a number even though numeric is a string', async () =>
   assert.deepEqual(db.calls[0].values, [employeeRow.id, '2026-12-01T00:00:00.000Z']);
   assert.equal(await new PostgresWorldRepository(new FakePg([[]])).spendSince(employeeRow.id as string, new Date()), 0);
 });
+
+test('a malformed id is not sent to the driver at all', async () => {
+  const db = new FakePg();
+  const repository = new PostgresWorldRepository(db);
+  assert.equal(await repository.getTask('not-a-uuid'), null);
+  assert.equal(await repository.getEmployee('not-a-uuid'), null);
+  assert.equal(await repository.claimTask('not-a-uuid'), null);
+  await assert.rejects(() => repository.failTask('not-a-uuid', 'boom'), /task not found/);
+  assert.deepEqual(db.calls, []);
+});
+
+test('cancelling is a guarded update that explains a refusal', async () => {
+  const won = new FakePg([[{ ...taskRow, status: 'cancelled', cancelled_at: new Date('2026-12-27T18:00:00.000Z') }]]);
+  const task = await new PostgresWorldRepository(won).cancelTask(taskRow.id, 'cancelled by owner');
+  assert.equal(task.status, 'cancelled');
+  assert.ok(task.cancelledAt);
+  assert.match(won.calls[0].sql, /where id = \$1 and status in \('queued', 'running'\)/);
+  assert.deepEqual(won.calls[0].values, [taskRow.id, 'cancelled by owner']);
+
+  const moved = new FakePg([[], [{ status: 'succeeded' }]]);
+  await assert.rejects(
+    () => new PostgresWorldRepository(moved).cancelTask(taskRow.id),
+    /cannot move from "succeeded" to "cancelled"/,
+  );
+  const missing = new FakePg([[], []]);
+  await assert.rejects(() => new PostgresWorldRepository(missing).cancelTask(taskRow.id), /task not found/);
+});
+
+test('recovery is one statement over stale running rows', async () => {
+  const db = new FakePg([[{ ...taskRow, status: 'failed', error: 'abandoned' }]]);
+  const cutoff = new Date('2026-12-27T17:00:00.000Z');
+  const recovered = await new PostgresWorldRepository(db).recoverStaleRunning(cutoff, 'abandoned');
+  assert.deepEqual(recovered.map((task) => task.id), [taskRow.id]);
+  assert.match(db.calls[0].sql, /where status = 'running' and updated_at < \$1/);
+  assert.deepEqual(db.calls[0].values, [cutoff.toISOString(), 'abandoned']);
+});
+
+test('a retry checks the original exists and inserts retry_of', async () => {
+  const db = new FakePg([[{ id: taskRow.id }], [{ ...taskRow, retry_of: taskRow.id }]]);
+  const task = await new PostgresWorldRepository(db).createTask({
+    employeeId: employeeRow.id,
+    title: 't',
+    brief: 'b',
+    retryOf: taskRow.id,
+  });
+  assert.equal(task.retryOf, taskRow.id);
+  assert.match(db.calls[1].sql, /insert into world_tasks \(employee_id, title, brief, input, retry_of,/);
+  assert.equal(db.calls[1].values?.[4], taskRow.id);
+
+  const missing = new FakePg([[]]);
+  await assert.rejects(
+    () => new PostgresWorldRepository(missing).createTask({ employeeId: employeeRow.id, title: 't', brief: 'b', retryOf: taskRow.id }),
+    /task to retry not found/,
+  );
+});
+
+test('task rows carry retry_of and cancelled_at', () => {
+  const task = toTask({ ...taskRow, retry_of: taskRow.id, cancelled_at: new Date('2026-12-27T18:00:00.000Z') });
+  assert.equal(task.retryOf, taskRow.id);
+  assert.equal(task.cancelledAt, '2026-12-27T18:00:00.000Z');
+  const plain = toTask(taskRow);
+  assert.equal(plain.retryOf, null);
+  assert.equal(plain.cancelledAt, null);
+});

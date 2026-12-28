@@ -16,10 +16,11 @@ import {
  * then finishes either way. Nothing moves backwards and nothing restarts.
  */
 const TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
-  queued: ['running'],
-  running: ['succeeded', 'failed'],
+  queued: ['running', 'cancelled'],
+  running: ['succeeded', 'failed', 'cancelled'],
   succeeded: [],
   failed: [],
+  cancelled: [],
 };
 
 export const DEFAULT_TEMPERATURE = 0.7;
@@ -27,6 +28,10 @@ export const DEFAULT_MAX_OUTPUT_TOKENS = 2000;
 export const DEFAULT_MONTHLY_BUDGET_USD = 0;
 export const MAX_BUDGET_USD = 1000;
 export const MAX_OUTPUT_TOKENS = 200_000;
+
+/** A running task untouched for this long is treated as abandoned by the serverless instance that started it. */
+export const STALE_TASK_MS = 10 * 60_000;
+export const STALE_TASK_REASON = 'abandoned: no progress before the run could finish';
 
 export function canTransition(from: TaskStatus, to: TaskStatus): boolean {
   return TRANSITIONS[from]?.includes(to) ?? false;
@@ -43,6 +48,11 @@ export function isTerminal(status: TaskStatus): boolean {
 /** A task may be claimed only while it is queued. */
 export function isClaimable(task: { status: TaskStatus }): boolean {
   return task.status === 'queued';
+}
+
+/** A finished run that failed or was cancelled is the only kind worth running again. */
+export function isRetryable(status: TaskStatus): boolean {
+  return status === 'failed' || status === 'cancelled';
 }
 
 /** Round a USD amount to the six decimals the database stores. */

@@ -94,3 +94,36 @@ test('a spent budget fails the task before any call', async () => {
   assert.match(outcome.task?.error ?? '', /monthly budget exhausted/);
   assert.equal(count(), 0);
 });
+
+test('a cancelled task is never claimed or sent to a model', async () => {
+  const { repository, task } = await fixture();
+  await repository.cancelTask(task.id);
+  const { fetch, count } = scriptedFetch([]);
+  const outcome = await runTask(task.id, { repository, fetch, env: ENV });
+  assert.equal(outcome.ran, false);
+  assert.equal(outcome.task?.status, 'cancelled');
+  assert.equal(count(), 0);
+});
+
+test('a task cancelled while the model is answering is not resurrected', async () => {
+  const { repository, task } = await fixture();
+  const fetchImpl = (async () => {
+    await repository.cancelTask(task.id, 'cancelled by owner');
+    return geminiOk('too late');
+  }) as typeof fetch;
+  const outcome = await runTask(task.id, { repository, fetch: fetchImpl, env: ENV });
+  assert.equal(outcome.ran, true);
+  assert.equal(outcome.task?.status, 'cancelled');
+  assert.equal(outcome.task?.output, null);
+  assert.equal((await repository.listLlmCalls(task.id)).length, 1, 'the call that was in flight is still recorded');
+});
+
+test('a failure that arrives after a cancellation does not throw', async () => {
+  const { repository, task } = await fixture();
+  const fetchImpl = (async () => {
+    await repository.cancelTask(task.id);
+    throw new Error('network went away');
+  }) as typeof fetch;
+  const outcome = await runTask(task.id, { repository, fetch: fetchImpl, env: ENV });
+  assert.equal(outcome.task?.status, 'cancelled');
+});

@@ -138,3 +138,66 @@ test('records handed out are copies', async () => {
   task.status = 'succeeded';
   assert.equal((await r.getTask(task.id))?.status, 'queued');
 });
+
+test('cancelling is terminal, keeps the reason, and cannot be undone by a claim', async () => {
+  const r = repo();
+  const employee = await ceo(r);
+  const queued = await r.createTask({ employeeId: employee.id, title: 'q', brief: 'b' });
+  const cancelled = await r.cancelTask(queued.id, 'cancelled by owner');
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.error, 'cancelled by owner');
+  assert.ok(cancelled.cancelledAt);
+  assert.ok(cancelled.finishedAt);
+  assert.equal(await r.claimTask(queued.id), null);
+  await assert.rejects(() => r.cancelTask(queued.id), /cannot move from "cancelled" to "cancelled"/);
+  await assert.rejects(
+    () => r.completeTask(queued.id, { output: 'x', tokensIn: 1, tokensOut: 1, costUsd: 0 }),
+    /cannot move from "cancelled" to "succeeded"/,
+  );
+  await assert.rejects(() => r.cancelTask('missing'), /task not found/);
+});
+
+test('a running task can be cancelled', async () => {
+  const r = repo();
+  const employee = await ceo(r);
+  const task = await r.createTask({ employeeId: employee.id, title: 't', brief: 'b' });
+  await r.claimTask(task.id);
+  const cancelled = await r.cancelTask(task.id);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.error, 'cancelled by owner');
+});
+
+test('a retry is a new task that points at the run it repeats', async () => {
+  const r = repo();
+  const employee = await ceo(r);
+  const first = await r.createTask({ employeeId: employee.id, title: 't', brief: 'b', input: { audience: 'owner' } });
+  await r.claimTask(first.id);
+  await r.failTask(first.id, 'provider said no');
+  const retry = await r.createTask({ employeeId: employee.id, title: 't', brief: 'b', input: { audience: 'owner' }, retryOf: first.id });
+  assert.notEqual(retry.id, first.id);
+  assert.equal(retry.retryOf, first.id);
+  assert.equal(retry.status, 'queued');
+  assert.deepEqual(retry.input, { audience: 'owner' });
+  assert.equal((await r.getTask(first.id))?.status, 'failed', 'the original keeps its result');
+  await assert.rejects(
+    () => r.createTask({ employeeId: employee.id, title: 't', brief: 'b', retryOf: 'missing' }),
+    /task to retry not found/,
+  );
+});
+
+test('recovery fails stale running tasks only, and running it twice changes nothing', async () => {
+  const r = repo();
+  const employee = await ceo(r);
+  const abandoned = await r.createTask({ employeeId: employee.id, title: 'a', brief: 'b' });
+  await r.claimTask(abandoned.id);
+  const recovered = await r.recoverStaleRunning(new Date(Date.now() + 60_000), 'abandoned: no progress');
+  assert.deepEqual(recovered.map((task) => task.id), [abandoned.id]);
+  assert.equal((await r.getTask(abandoned.id))?.status, 'failed');
+  assert.equal((await r.getTask(abandoned.id))?.error, 'abandoned: no progress');
+  assert.deepEqual(await r.recoverStaleRunning(new Date(Date.now() + 60_000), 'abandoned: no progress'), []);
+
+  const fresh = await r.createTask({ employeeId: employee.id, title: 'f', brief: 'b' });
+  await r.claimTask(fresh.id);
+  assert.deepEqual(await r.recoverStaleRunning(new Date(Date.now() - 60_000), 'abandoned'), []);
+  assert.equal((await r.getTask(fresh.id))?.status, 'running');
+});

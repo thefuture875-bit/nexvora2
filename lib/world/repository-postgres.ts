@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { ConflictError, InvalidTransitionError, NotFoundError, WorldError } from './errors.ts';
 import { employeeProblems, normalizeEmployee, usd } from './lifecycle.ts';
+import { isUuid } from './ids.ts';
 import type { WorldRepository } from './repository.ts';
 import type { Employee, Language, LlmCall, ModelRef, NewEmployee, NewLlmCall, NewRun, NewTask, Provider, Run, RunPlan, RunResult, RunUsage, Task, TaskFilter, TaskKind, TaskResult, Verdict } from './types.ts';
 
@@ -12,7 +13,7 @@ export type Queryable = {
 const EMPLOYEE_COLUMNS =
   'id, slug, name, name_ar, role, department, language, system_prompt, provider, model, temperature, max_output_tokens, fallback_chain, monthly_budget_usd, status, created_at, updated_at';
 const TASK_COLUMNS =
-  'id, employee_id, title, brief, status, input, output, error, tokens_in, tokens_out, cost_usd, created_at, updated_at, started_at, finished_at, run_id, kind, acceptance, reviewed_by, verdict, review_notes, round';
+  'id, employee_id, title, brief, status, input, output, error, tokens_in, tokens_out, cost_usd, created_at, updated_at, started_at, finished_at, retry_of, cancelled_at, run_id, kind, acceptance, reviewed_by, verdict, review_notes, round';
 const RUN_COLUMNS =
   'id, title, brief, status, plan, output, error, verdict, tokens_in, tokens_out, cost_usd, created_at, updated_at, started_at, finished_at';
 const CALL_COLUMNS =
@@ -77,6 +78,8 @@ export function toTask(row: Record<string, unknown>): Task {
     updatedAt: iso(row.updated_at),
     startedAt: isoOrNull(row.started_at),
     finishedAt: isoOrNull(row.finished_at),
+    retryOf: strOrNull(row.retry_of),
+    cancelledAt: isoOrNull(row.cancelled_at),
     runId: strOrNull(row.run_id),
     kind: (str(row.kind) || 'work') as TaskKind,
     acceptance: strOrNull(row.acceptance),
@@ -178,6 +181,7 @@ export class PostgresWorldRepository implements WorldRepository {
   }
 
   async getEmployee(id: string): Promise<Employee | null> {
+    if (!isUuid(id)) return null;
     const row = await this.one(`select ${EMPLOYEE_COLUMNS} from world_employees where id = $1`, [id]);
     return row ? toEmployee(row) : null;
   }
@@ -197,15 +201,22 @@ export class PostgresWorldRepository implements WorldRepository {
     const brief = input.brief?.trim();
     if (!title) throw new ConflictError('task title is required');
     if (!brief) throw new ConflictError('task brief is required');
+    const retryOf = input.retryOf?.trim() || null;
+    if (retryOf) {
+      if (!isUuid(retryOf)) throw new NotFoundError('task to retry');
+      const original = await this.one('select id from world_tasks where id = $1', [retryOf]);
+      if (!original) throw new NotFoundError('task to retry');
+    }
     try {
       const row = await this.one(
-        `insert into world_tasks (employee_id, title, brief, input, run_id, kind, acceptance, round)
-         values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8) returning ${TASK_COLUMNS}`,
+        `insert into world_tasks (employee_id, title, brief, input, retry_of, run_id, kind, acceptance, round)
+         values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9) returning ${TASK_COLUMNS}`,
         [
           input.employeeId,
           title,
           brief,
           JSON.stringify(input.input ?? {}),
+          retryOf,
           input.runId ?? null,
           input.kind ?? 'work',
           input.acceptance ?? null,
@@ -221,6 +232,7 @@ export class PostgresWorldRepository implements WorldRepository {
   }
 
   async getTask(id: string): Promise<Task | null> {
+    if (!isUuid(id)) return null;
     const row = await this.one(`select ${TASK_COLUMNS} from world_tasks where id = $1`, [id]);
     return row ? toTask(row) : null;
   }
@@ -246,6 +258,7 @@ export class PostgresWorldRepository implements WorldRepository {
   }
 
   async claimTask(id: string): Promise<Task | null> {
+    if (!isUuid(id)) return null;
     const row = await this.one(
       `update world_tasks set status = 'running', started_at = now(), updated_at = now()
         where id = $1 and status = 'queued' returning ${TASK_COLUMNS}`,
@@ -255,6 +268,7 @@ export class PostgresWorldRepository implements WorldRepository {
   }
 
   private async transition(id: string, next: 'succeeded' | 'failed', extra: string, values: unknown[]): Promise<Task> {
+    if (!isUuid(id)) throw new NotFoundError('task');
     const row = await this.one(
       `update world_tasks set ${extra}, updated_at = now()
         where id = $1 and status = 'running' returning ${TASK_COLUMNS}`,
@@ -278,6 +292,30 @@ export class PostgresWorldRepository implements WorldRepository {
 
   async failTask(id: string, error: string): Promise<Task> {
     return this.transition(id, 'failed', 'status = $2, error = $3, finished_at = now()', ['failed', error.trim() || 'unknown error']);
+  }
+
+  async cancelTask(id: string, reason = 'cancelled by owner'): Promise<Task> {
+    if (!isUuid(id)) throw new NotFoundError('task');
+    const row = await this.one(
+      `update world_tasks
+          set status = 'cancelled', error = $2, cancelled_at = now(), finished_at = now(), updated_at = now()
+        where id = $1 and status in ('queued', 'running') returning ${TASK_COLUMNS}`,
+      [id, reason.trim() || 'cancelled by owner'],
+    );
+    if (row) return toTask(row);
+    const current = await this.one('select status from world_tasks where id = $1', [id]);
+    if (!current) throw new NotFoundError('task');
+    throw new InvalidTransitionError(str(current.status), 'cancelled');
+  }
+
+  async recoverStaleRunning(cutoff: Date, reason: string): Promise<Task[]> {
+    const { rows } = await this.db.query(
+      `update world_tasks
+          set status = 'failed', error = $2, finished_at = now(), updated_at = now()
+        where status = 'running' and updated_at < $1 returning ${TASK_COLUMNS}`,
+      [cutoff.toISOString(), reason.trim() || 'abandoned'],
+    );
+    return rows.map(toTask);
   }
 
   async setTaskVerdict(id: string, verdict: Verdict, reviewedBy: string | null, notes: string | null): Promise<Task> {
@@ -379,6 +417,8 @@ export class PostgresWorldRepository implements WorldRepository {
 
   async recordLlmCall(input: NewLlmCall): Promise<LlmCall> {
     if (!Number.isInteger(input.attempt) || input.attempt < 1) throw new ConflictError('attempt must be 1 or more');
+    if (!isUuid(input.taskId)) throw new NotFoundError('task');
+    if (!isUuid(input.employeeId)) throw new NotFoundError('employee');
     try {
       const row = await this.one(
         `insert into world_llm_calls

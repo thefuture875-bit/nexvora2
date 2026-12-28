@@ -1,5 +1,5 @@
 import { callModel, type GatewayDeps } from './ai/gateway.ts';
-import { WorldError } from './errors.ts';
+import { InvalidTransitionError, NotFoundError, WorldError } from './errors.ts';
 import type { Task } from './types.ts';
 
 export type RunTaskDeps = GatewayDeps;
@@ -19,6 +19,20 @@ function messageOf(error: unknown): string {
 }
 
 /**
+ * A task can be cancelled by the owner while this run is in flight, in another
+ * request. The transition then loses the race and throws; the run is over, so
+ * the current row is the answer, not an exception.
+ */
+async function settle(repository: RunTaskDeps['repository'], id: string, write: () => Promise<Task>): Promise<Task | null> {
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof InvalidTransitionError || error instanceof NotFoundError) return repository.getTask(id);
+    throw error;
+  }
+}
+
+/**
  * Run one queued task end to end: claim it, call the employee's model, and write
  * the output and totals back.
  *
@@ -31,9 +45,15 @@ export async function runTask(taskId: string, deps: RunTaskDeps): Promise<RunTas
   const claimed = await deps.repository.claimTask(taskId);
   if (!claimed) return { ran: false, reason: 'claim_lost', task: await deps.repository.getTask(taskId) };
 
+  // Cancelled between the claim and the model call: spend nothing.
+  const current = await deps.repository.getTask(claimed.id);
+  if (!current || current.status !== 'running') return { ran: true, reason: null, task: current };
+
   const employee = await deps.repository.getEmployee(claimed.employeeId);
   if (!employee) {
-    const task = await deps.repository.failTask(claimed.id, 'the task points at an employee that does not exist');
+    const task = await settle(deps.repository, claimed.id, () =>
+      deps.repository.failTask(claimed.id, 'the task points at an employee that does not exist'),
+    );
     return { ran: true, reason: null, task };
   }
 
@@ -51,15 +71,17 @@ export async function runTask(taskId: string, deps: RunTaskDeps): Promise<RunTas
       },
       deps,
     );
-    const task = await deps.repository.completeTask(claimed.id, {
-      output: outcome.text,
-      tokensIn: outcome.usage.tokensIn,
-      tokensOut: outcome.usage.tokensOut,
-      costUsd: outcome.totalCostUsd,
-    });
+    const task = await settle(deps.repository, claimed.id, () =>
+      deps.repository.completeTask(claimed.id, {
+        output: outcome.text,
+        tokensIn: outcome.usage.tokensIn,
+        tokensOut: outcome.usage.tokensOut,
+        costUsd: outcome.totalCostUsd,
+      }),
+    );
     return { ran: true, reason: null, task };
   } catch (error) {
-    const task = await deps.repository.failTask(claimed.id, messageOf(error));
+    const task = await settle(deps.repository, claimed.id, () => deps.repository.failTask(claimed.id, messageOf(error)));
     return { ran: true, reason: null, task };
   }
 }

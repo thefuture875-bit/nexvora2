@@ -24,6 +24,7 @@ export type ConsoleFailureKind =
   | 'missing_database'
   | 'missing_tables'
   | 'outdated_schema'
+  | 'invalid_id'
   | 'unknown';
 
 /** What the page needs to say: the kind, the driver's code, and the target it tried. */
@@ -46,6 +47,8 @@ const KIND_BY_CODE: Record<string, ConsoleFailureKind> = {
   '3D000': 'missing_database',
   '42P01': 'missing_tables',
   '42703': 'outdated_schema',
+  // A malformed uuid reaches the driver as 22P02; it is a bad id, not a database fault.
+  '22P02': 'invalid_id',
   '28P01': 'auth',
   '28000': 'auth',
   ENOTFOUND: 'unreachable',

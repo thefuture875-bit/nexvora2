@@ -22,6 +22,10 @@ export interface WorldRepository {
   completeTask(id: string, result: TaskResult): Promise<Task>;
   /** Fail a running task. Throws NotFoundError or InvalidTransitionError. */
   failTask(id: string, error: string): Promise<Task>;
+  /** Cancel a queued or running task. Throws NotFoundError or InvalidTransitionError. */
+  cancelTask(id: string, reason?: string): Promise<Task>;
+  /** Fail every running task whose last update is older than `cutoff`, in one statement. */
+  recoverStaleRunning(cutoff: Date, reason: string): Promise<Task[]>;
   /**
    * Record what a reviewer decided about a task. This is not a status change:
    * the task keeps its own lifecycle, and the verdict is what a run reads to

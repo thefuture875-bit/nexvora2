@@ -1,6 +1,8 @@
 import { authConfigFromEnv, callerKey, createSession, LoginThrottle, requireSession, SESSION_COOKIE, verifyPassword, type AuthConfig } from './auth.ts';
 import { classifyDatabaseError, databaseTarget, redactCredentials, type ConsoleFailure } from './diagnostics.ts';
 import { parseLang, type WorldLang } from './i18n.ts';
+import { isUuid } from './ids.ts';
+import { STALE_TASK_MS, STALE_TASK_REASON, isRetryable } from './lifecycle.ts';
 import type { WorldRepository } from './repository.ts';
 import { runBrief } from './run-brief.ts';
 import { runTask } from './run-task.ts';
@@ -173,7 +175,13 @@ export async function handleCreateTask(request: Request, deps: ConsoleDeps): Pro
   // owner gets a page that says so, never a 500 with nothing in it.
   let task: Task | null = null;
   try {
-    const employee = (await deps.repository.listEmployees()).find((entry) => entry.status === 'active');
+      // A run whose instance died is closed before the next one starts, so the
+      // office stops showing it as work in progress.
+      const recovered = await deps.repository.recoverStaleRunning(new Date(now().getTime() - STALE_TASK_MS), STALE_TASK_REASON);
+      if (recovered.length) {
+        (deps.log ?? ((line: string) => console.error(line)))(`[world] recovered ${recovered.length} abandoned run(s) before creating a task`);
+      }
+      const employee = (await deps.repository.listEmployees()).find((entry) => entry.status === 'active');
     if (!employee) return seeOther(`${WORLD_HOME}?e=noemployee`);
     task = await deps.repository.createTask({ employeeId: employee.id, title, brief });
     const outcome = await runTask(task.id, {
@@ -193,20 +201,100 @@ export async function handleCreateTask(request: Request, deps: ConsoleDeps): Pro
   }
 }
 
+function logFailure(action: string, error: unknown, deps: ConsoleDeps): void {
+  const failure = classifyDatabaseError(error, databaseTarget(deps.env ?? process.env));
+  (deps.log ?? ((line: string) => console.error(line)))(
+    `[world] task action ${action || 'unknown'} failed: kind=${failure.kind} code=${failure.code ?? 'none'} target=${failure.target ?? 'unknown'} :: ${failure.detail}`,
+  );
+}
+
+/**
+ * Cancel or retry one task, for the owner only.
+ *
+ * A retry creates a new task that points back at the old one and runs it; the
+ * old row keeps its result and its calls, so the history says what was tried.
+ * Cancelling a run whose model call is already in flight cannot stop that call
+ * in another instance: it stops the record, and the result is discarded.
+ */
+export async function handleTaskAction(request: Request, deps: ConsoleDeps, taskId: string): Promise<Response> {
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+
+  const now = deps.now ?? (() => new Date());
+  const session = requireSession(request, { secret: deps.auth.sessionSecret ?? '', now: now() });
+  if (!session.valid) return seeOther(`${LOGIN_PATH}?e=session`);
+  if (!deps.repository) return seeOther(`${WORLD_HOME}?e=nodb`);
+  if (!isUuid(taskId)) return seeOther(`${WORLD_HOME}?e=invalid`);
+  const repository = deps.repository;
+  const back = `${WORLD_HOME}?task=${encodeURIComponent(taskId)}`;
+
+  const action = ((await formValues(request)).action ?? '').trim();
+  try {
+    if (action === 'cancel') {
+      await repository.cancelTask(taskId, 'cancelled by owner');
+      return seeOther(back);
+    }
+    if (action !== 'retry') return seeOther(`${WORLD_HOME}?e=invalid`);
+
+    const original = await repository.getTask(taskId);
+    if (!original) return seeOther(`${WORLD_HOME}?e=notfound`);
+    if (!isRetryable(original.status)) return seeOther(`${back}&e=notretryable`);
+
+    const retry = await repository.createTask({
+      employeeId: original.employeeId,
+      title: original.title,
+      brief: original.brief,
+      input: original.input,
+      retryOf: original.id,
+    });
+    const outcome = await runTask(retry.id, {
+      repository,
+      fetch: deps.fetch ?? globalThis.fetch,
+      env: deps.env,
+      now: deps.now,
+      timeoutMs: deps.timeoutMs,
+    });
+    return seeOther(`${WORLD_HOME}?task=${encodeURIComponent(outcome.task?.id ?? retry.id)}`);
+  } catch (error) {
+    logFailure(action, error, deps);
+    return seeOther(`${back}&e=db`);
+  }
+}
+
+/** Close runs whose instance died, for the owner only; the same rule task creation applies. */
+export async function handleRecover(request: Request, deps: ConsoleDeps): Promise<Response> {
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+
+  const now = deps.now ?? (() => new Date());
+  const session = requireSession(request, { secret: deps.auth.sessionSecret ?? '', now: now() });
+  if (!session.valid) return seeOther(`${LOGIN_PATH}?e=session`);
+  if (!deps.repository) return seeOther(`${WORLD_HOME}?e=nodb`);
+
+  try {
+    const recovered = await deps.repository.recoverStaleRunning(new Date(now().getTime() - STALE_TASK_MS), STALE_TASK_REASON);
+    (deps.log ?? ((line: string) => console.error(line)))(`[world] maintenance recovered ${recovered.length} abandoned run(s)`);
+    return seeOther(`${WORLD_HOME}?e=recovered`);
+  } catch (error) {
+    logFailure('recover', error, deps);
+    return seeOther(`${WORLD_HOME}?e=db`);
+  }
+}
+
 /** Everything the console page draws, assembled in one place so it can be tested without a browser. */
 export async function loadConsole(
   repository: WorldRepository,
   options: { taskId?: string | null; runId?: string | null; lang?: string | null } = {},
 ): Promise<ConsoleView> {
   const lang = parseLang(options.lang);
+  const taskId = isUuid(options.taskId) ? options.taskId : null;
+  const runId = isUuid(options.runId) ? options.runId : null;
   const [runs, allTasks, employees] = await Promise.all([
     repository.listRuns(10),
     repository.listTasks({ limit: 40 }),
     repository.listEmployees(),
   ]);
   const tasks = allTasks.filter((task) => task.runId === null).slice(0, 10);
-  const selected = options.taskId ? await repository.getTask(options.taskId) : null;
-  const selectedRun = options.runId ? await repository.getRun(options.runId) : null;
+  const selected = taskId ? await repository.getTask(taskId) : null;
+  const selectedRun = runId ? await repository.getRun(runId) : null;
   const runTasks = selectedRun ? await repository.listRunTasks(selectedRun.id) : [];
   const calls = selected ? await repository.listLlmCalls(selected.id) : [];
   return { lang, runs, tasks, employees, selected, selectedRun, runTasks, calls };

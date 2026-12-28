@@ -6,6 +6,7 @@ import { loadConsoleState } from '@/lib/world/console';
 import { FAILURE_COPY } from '@/lib/world/failures';
 import { DEFAULT_MAX_STEPS, runEstimate } from '@/lib/world/run-brief';
 import { LANG_COOKIE, formatNumber, formatUsd, kindLabel, otherLang, parseLang, statusLabel, t, verdictLabel, type WorldKey } from '@/lib/world/i18n';
+import { firstParam, isUuid } from '@/lib/world/ids';
 import { sharedRepository } from '@/lib/world/server';
 
 const ERRORS: Record<string, WorldKey> = {
@@ -13,10 +14,23 @@ const ERRORS: Record<string, WorldKey> = {
   nodb: 'noDatabase',
   noemployee: 'noEmployee',
   db: 'dbWriteFailed',
+  notfound: 'taskNotFound',
+  notretryable: 'notRetryable',
+  recovered: 'recoveredTasks',
 };
 
-export default async function WorldPage({ searchParams }: { searchParams: Promise<{ task?: string; run?: string; e?: string }> }) {
+export default async function WorldPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ task?: string | string[]; run?: string | string[]; e?: string | string[] }>;
+}) {
   const params = await searchParams;
+  const rawTask = firstParam(params.task);
+  const taskId = isUuid(rawTask) ? rawTask : null;
+  const invalidTask = Boolean(rawTask) && !taskId;
+  const rawRun = firstParam(params.run);
+  const runId = isUuid(rawRun) ? rawRun : null;
+  const invalidRun = Boolean(rawRun) && !runId;
   const jar = await cookies();
   const lang = parseLang(jar.get(LANG_COOKIE)?.value);
   const auth = authConfigFromEnv();
@@ -24,9 +38,10 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
   if (!session.valid) redirect('/world/login');
 
   // A database that cannot be read is a state this page draws, not an exception it throws.
-  const state = await loadConsoleState({ taskId: params.task, runId: params.run, lang, repository: () => sharedRepository() });
+  const state = await loadConsoleState({ taskId, runId, lang, repository: () => sharedRepository() });
   const view = state.status === 'ready' ? state.view : null;
-  const message = params.e ? ERRORS[params.e] : undefined;
+  const code = firstParam(params.e);
+  const message = code ? ERRORS[code] : undefined;
   const employeeName = new Map((view?.employees ?? []).map((employee) => [employee.id, employee.name]));
   const run = view?.selectedRun ?? null;
   const steps = view?.runTasks ?? [];
@@ -54,7 +69,9 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
           <p className="world-note">{t(lang, 'consoleLede')}</p>
         </section>
 
-        {message ? <p className="world-alert" role="alert">{t(lang, message)}</p> : null}
+          {message ? <p className="world-alert" role="alert">{t(lang, message)}</p> : null}
+          {invalidTask ? <p className="world-alert" role="alert">{t(lang, 'invalidTaskId')}</p> : null}
+          {invalidRun ? <p className="world-alert" role="alert">{t(lang, 'invalidRunId')}</p> : null}
 
         {state.status === 'no_database' ? (
           <p className="world-panel world-empty">{t(lang, 'noDatabase')}</p>
@@ -203,12 +220,32 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
             {view.selected ? (
               <section className="world-panel world-wide">
                 <h2>{view.selected.title}</h2>
+                {view.selected.status === 'queued' || view.selected.status === 'running' ? (
+                  <form className="world-actions" action={`/api/world/tasks/${encodeURIComponent(view.selected.id)}`} method="post">
+                    <input type="hidden" name="action" value="cancel" />
+                    <button className="world-ghost" type="submit">{t(lang, 'cancelTask')}</button>
+                    <p className="world-empty">{t(lang, 'cancelNote')}</p>
+                  </form>
+                ) : null}
+                {view.selected.status === 'failed' || view.selected.status === 'cancelled' ? (
+                  <form className="world-actions" action={`/api/world/tasks/${encodeURIComponent(view.selected.id)}`} method="post">
+                    <input type="hidden" name="action" value="retry" />
+                    <button className="world-button" type="submit">{t(lang, 'retryTask')}</button>
+                    <p className="world-empty">{t(lang, 'retryNote')}</p>
+                  </form>
+                ) : null}
                 <dl className="world-facts">
                   <div><dt>{t(lang, 'status')}</dt><dd>{statusLabel(lang, view.selected.status)}</dd></div>
                   <div><dt>{t(lang, 'tokensIn')}</dt><dd>{formatNumber(lang, view.selected.tokensIn)}</dd></div>
                   <div><dt>{t(lang, 'tokensOut')}</dt><dd>{formatNumber(lang, view.selected.tokensOut)}</dd></div>
                   <div><dt>{t(lang, 'cost')}</dt><dd>{formatUsd(lang, view.selected.costUsd)}</dd></div>
                   <div><dt>{t(lang, 'attempts')}</dt><dd>{formatNumber(lang, view.calls.length)}</dd></div>
+                  {view.selected.retryOf ? (
+                    <div>
+                      <dt>{t(lang, 'retryOf')}</dt>
+                      <dd><a href={`/world?task=${encodeURIComponent(view.selected.retryOf)}`}>{view.selected.retryOf.slice(0, 8)}</a></dd>
+                    </div>
+                  ) : null}
                 </dl>
                 {view.calls.length > 0 ? (
                   <table className="world-table">

@@ -1,4 +1,5 @@
 /** The console speaks both languages the site speaks, and flips the document direction with them. */
+import type { TaskStatus } from './types.ts';
 
 export type WorldLang = 'en' | 'ar';
 export const WORLD_LANGS: readonly WorldLang[] = ['en', 'ar'];
@@ -42,6 +43,8 @@ const en = {
   noDatabase: 'No database is connected yet. Set WORLD_DATABASE_URL, then run scripts/world-migrate.ts.',
   noEmployee: 'There is no active employee. Run scripts/world-migrate.ts to seed the CEO.',
   invalidInput: 'A title and a brief are both required.',
+  invalidTaskId: 'That task link is not valid. Pick a task from the list.',
+  invalidRunId: 'That brief link is not valid. Pick a brief from the list.',
   dbWriteFailed: 'The task was not created. The database refused the request; the panel above says why.',
   databaseTarget: 'Database',
   errorCode: 'Error code',
@@ -64,10 +67,22 @@ const en = {
   dbOutdatedSchemaTitle: 'The database is behind the code.',
   dbOutdatedSchemaBody:
     'The tables are there, but a column the console reads is missing. Run scripts/world-migrate.ts against this database, then reload.',
+  dbInvalidIdTitle: 'The task id in the link is not valid.',
+  dbInvalidIdBody:
+    'The console reads task ids in the usual UUID form only. Open the console and pick a task from the list instead.',
   dbUnknownTitle: 'The console could not read its database.',
   dbUnknownBody:
     'The database answered with an error the console does not recognise. The code and the full message are in the deployment log.',
   runFailed: 'That run did not finish. The reason is below.',
+  cancelTask: 'Cancel task',
+  retryTask: 'Retry task',
+  cancelNote: 'Cancelling stops the record. A model call already in flight may still finish and be billed.',
+  retryNote: 'A retry starts a new task with the same brief; the old one stays in the list.',
+  retryOf: 'retry of',
+  taskNotFound: 'That task no longer exists.',
+  notRetryable: 'Only a failed or cancelled task can be retried.',
+  taskActionFailed: 'The action did not complete. The panel above says why.',
+  recoveredTasks: 'Abandoned runs were closed. The office and the console show the result.',
   status: 'Status',
   cost: 'Cost',
   tokens: 'Tokens',
@@ -80,6 +95,7 @@ const en = {
   statusRunning: 'running',
   statusSucceeded: 'succeeded',
   statusFailed: 'failed',
+  statusCancelled: 'cancelled',
   backToConsole: 'Back to the console',
   brandHome: 'Home',
   office: 'Office',
@@ -172,6 +188,8 @@ const ar: Record<WorldKey, string> = {
   noDatabase: 'لا توجد قاعدة بيانات بعد. عيّن WORLD_DATABASE_URL ثم شغّل scripts/world-migrate.ts.',
   noEmployee: 'لا يوجد موظف نشط. شغّل scripts/world-migrate.ts لتهيئة الرئيس التنفيذي.',
   invalidInput: 'العنوان والموجز مطلوبان معًا.',
+  invalidTaskId: 'رابط المهمة غير صالح. اختر مهمة من القائمة.',
+  invalidRunId: 'رابط الموجز غير صالح. اختر موجزًا من القائمة.',
   dbWriteFailed: 'لم تُنشأ المهمة. قاعدة البيانات رفضت الطلب، واللوحة فوق توضح السبب.',
   databaseTarget: 'قاعدة البيانات',
   errorCode: 'رمز الخطأ',
@@ -194,10 +212,22 @@ const ar: Record<WorldKey, string> = {
   dbOutdatedSchemaTitle: 'قاعدة البيانات أقدم من الكود.',
   dbOutdatedSchemaBody:
     'الجداول موجودة لكن عمودًا تقرأه اللوحة ناقص. شغّل scripts/world-migrate.ts على قاعدة البيانات هذه ثم أعد التحميل.',
+  dbInvalidIdTitle: 'معرّف المهمة في الرابط غير صالح.',
+  dbInvalidIdBody:
+    'اللوحة تقرأ معرّفات المهام بالصيغة المعتادة فقط. افتح اللوحة واختر مهمة من القائمة.',
   dbUnknownTitle: 'اللوحة لم تستطع قراءة قاعدة بياناتها.',
   dbUnknownBody:
     'قاعدة البيانات ردّت بخطأ لا تعرفه اللوحة. الرمز والرسالة الكاملة في سجل النشر.',
   runFailed: 'لم تكتمل هذه المهمة. السبب أدناه.',
+  cancelTask: 'إلغاء المهمة',
+  retryTask: 'إعادة المحاولة',
+  cancelNote: 'الإلغاء يوقف السجل. قد يكتمل نداء نموذج بدأ بالفعل ويُحتسب.',
+  retryNote: 'إعادة المحاولة تنشئ مهمة جديدة بنفس الموجز، وتبقى القديمة في القائمة.',
+  retryOf: 'إعادة للمهمة',
+  taskNotFound: 'هذه المهمة لم تعد موجودة.',
+  notRetryable: 'لا يمكن إعادة المحاولة إلا لمهمة فشلت أو أُلغيت.',
+  taskActionFailed: 'لم يكتمل الإجراء. اللوحة فوق توضح السبب.',
+  recoveredTasks: 'أُغلقت التشغيلات المتروكة. المكتب واللوحة يعرضان النتيجة.',
   status: 'الحالة',
   cost: 'التكلفة',
   tokens: 'الرموز',
@@ -210,6 +240,7 @@ const ar: Record<WorldKey, string> = {
   statusRunning: 'قيد التنفيذ',
   statusSucceeded: 'تمّت',
   statusFailed: 'فشلت',
+  statusCancelled: 'أُلغيت',
   backToConsole: 'عودة إلى اللوحة',
   brandHome: 'الرئيسية',
   office: 'المكتب',
@@ -281,8 +312,14 @@ export function t(lang: WorldLang, key: WorldKey): string {
 }
 
 /** The label for a task status in the chosen language. */
-export function statusLabel(lang: WorldLang, status: 'queued' | 'running' | 'succeeded' | 'failed'): string {
-  const key = { queued: 'statusQueued', running: 'statusRunning', succeeded: 'statusSucceeded', failed: 'statusFailed' } as const;
+export function statusLabel(lang: WorldLang, status: TaskStatus): string {
+  const key = {
+    queued: 'statusQueued',
+    running: 'statusRunning',
+    succeeded: 'statusSucceeded',
+    failed: 'statusFailed',
+    cancelled: 'statusCancelled',
+  } as const;
   return t(lang, key[status]);
 }
 

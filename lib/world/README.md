@@ -15,7 +15,7 @@ the build, the tests and the site all work with no database configured.
 | `repository-memory.ts` | `MemoryWorldRepository`, used by tests and local work. Same rules as Postgres. |
 | `repository-postgres.ts` | `PostgresWorldRepository` plus row mapping. Built on `pg`, no ORM. |
 | `migrate.ts` | Reads `migrations/*.sql`, applies what is pending, records it in `world_schema_migrations`. |
-| `migrations/0001_world.sql` | The tables, constraints and indexes. |
+| `migrations/*.sql` | The schema, one file per change: tables, the roster columns, runs, task control. Each is applied once and checksummed. |
 | `seed.ts` | The roster of eight employees as data, plus an idempotent seeder. |
 | `ai/types.ts` | `ChatRequest` / `ChatResult` and `ProviderError`. One shape for every vendor. |
 | `ai/gemini.ts`, `ai/openai.ts`, `ai/anthropic.ts` | Adapters over plain `fetch`. No vendor SDKs. |
@@ -43,6 +43,16 @@ run twice; an existing employee is left exactly as the owner configured it. The
 one exception is a row still carrying a placeholder name an earlier seed wrote
 (`replacesName` in `seed.ts`): the owner never chose that name, so the seeder
 refreshes the row from the roster and reports `replaced placeholder`.
+
+The Postgres tests (`tests/world-postgres-integration.test.ts`) are skipped
+unless `WORLD_TEST_DATABASE_URL` is set. Point it at a disposable server only:
+each test creates and drops its own database, and the file refuses to run when
+the value equals `WORLD_DATABASE_URL`.
+
+```sh
+docker run --rm -d --name nexvora-test-pg -e POSTGRES_HOST_AUTH_METHOD=trust -p 55432:5432 postgres:16-alpine
+WORLD_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:55432/postgres' npm test
+```
 
 Then, in code:
 
@@ -153,6 +163,34 @@ callers racing on the same task cannot both run it: the loser gets
 onto the task (`failed` plus the reason) instead of thrown, so the record of what
 happened survives.
 
+## Cancelling, retrying, recovering
+
+```
+queued ──► running ──► succeeded
+   │           ├─────► failed
+   │           └─────► cancelled
+   └─────────► cancelled
+```
+
+- `cancelled` is a terminal status of its own, not a failed run with a label.
+  The owner cancels from the console; the row keeps the reason in `error` and
+  the time in `cancelled_at`. A cancelled task cannot be claimed or finished.
+- Cancellation is cooperative across instances. The request that cancels cannot
+  stop a model call already in flight in another serverless instance: the call
+  may still finish and be billed, but its output is discarded and the row stays
+  `cancelled`. `runTask` treats the lost transition as the answer instead of
+  throwing.
+- A retry is a new task with `retry_of` pointing at the run it repeats, copying
+  the employee, title, brief and input. The old row keeps its result and its
+  calls, so the history shows every attempt. Only `failed` and `cancelled` tasks
+  can be retried.
+- A run whose instance died stays `running` with no progress. Any `running` task
+  untouched for `STALE_TASK_MS` (ten minutes) is failed as abandoned, in one
+  statement, by `POST /api/world/maintenance/recover` (owner only) and by the
+  next single-task creation. A fresh run is never touched. A run row is not
+  recovered this way: its steps are, but the run itself stays `running` until
+  the owner starts another brief.
+
 ## The roster
 
 Eight people, named by the owner, one per specialism, all on
@@ -229,7 +267,9 @@ console shows that per step, with the reviewer's own words.
 - One employee per slug; slugs are lowercase and hyphenated.
 - A task belongs to an existing employee and starts `queued`.
 - A task is claimed once (`queued` to `running`); a second claim returns `null`.
-- Only `running` tasks can finish, as `succeeded` or `failed`.
+- Only `running` tasks can finish, as `succeeded` or `failed`; a `queued` or
+  `running` task can be `cancelled` instead, and `cancelled` is terminal.
+- A retry points at the task it repeats (`retry_of`) and starts `queued`.
 - Every model attempt is a row in `world_llm_calls`, so spend per employee per
   month is a query, not a guess.
 - A run is claimed once and finishes once, like a task.

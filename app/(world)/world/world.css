@@ -58,6 +58,9 @@ h1,h2,h3{margin:0;font-family:var(--font-display),sans-serif;letter-spacing:-.03
 .world-badge-succeeded{border-color:rgba(74,222,128,.4);color:#8ef0b0}
 .world-badge-failed{border-color:rgba(255,138,128,.45);color:#ffb3ab}
 .world-badge-running{border-color:rgba(0,123,255,.5);color:#8ec5ff}
+.world-badge-cancelled{border-color:rgba(255,196,0,.4);color:#ffd980}
+.world-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0 0}
+.world-actions .world-empty{margin:0}
 .world-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0}
 .world-facts div{background:rgba(5,12,24,.45);border:1px solid var(--w-line);border-radius:10px;padding:10px 12px}
 .world-facts dt{margin:0 0 4px;font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--w-muted)}
