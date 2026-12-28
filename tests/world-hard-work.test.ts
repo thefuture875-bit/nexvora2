@@ -54,12 +54,21 @@ test('a review is a verdict plus reasons, and anything else is no verdict at all
   const failed = parseReview('```json\n{"verdict": "FAIL", "problems": ["the figure has no source"], "must_fix": ["label it unverified"]}\n```');
   assert.deepEqual(failed, { verdict: 'fail', problems: ['the figure has no source'], mustFix: ['label it unverified'], assumptions: [] });
   assert.deepEqual(parseReview('{"verdict": "pass"}'), { verdict: 'pass', problems: [], mustFix: [], assumptions: [] });
-  assert.deepEqual(
-    parseReview('{"verdict": "fail", "problems": ["a price with no basis"], "must_fix": ["show the inputs"], "assumptions": ["20,000 EGP monthly cost — needs a supplier quote"]}').assumptions,
-    ['20,000 EGP monthly cost — needs a supplier quote'],
+
+  const withAssumptions = parseReview(
+    '{"verdict": "fail", "problems": ["a price with no basis"], "must_fix": ["show the inputs"], "assumptions": ["20,000 EGP monthly cost — needs a supplier quote"]}',
   );
+  assert.ok(withAssumptions, 'a fail verdict that carries assumptions is still a review');
+  assert.deepEqual(withAssumptions, {
+    verdict: 'fail',
+    problems: ['a price with no basis'],
+    mustFix: ['show the inputs'],
+    assumptions: ['20,000 EGP monthly cost — needs a supplier quote'],
+  });
+
   assert.equal(parseReview('looks good to me'), null);
   assert.equal(parseReview('{"verdict": "maybe"}'), null);
+  assert.equal(parseReview('{"problems": ["a problem without a verdict"]}'), null, 'a review without a verdict is no review');
 });
 
 test('a colleague request is lifted out of the answer, never left in the deliverable', () => {
