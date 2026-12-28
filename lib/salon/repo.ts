@@ -258,7 +258,14 @@ export async function receipt(salonId: string, invoiceId: string): Promise<Recei
 
 export async function report(salonId: string, from: string, to: string, staffId = '', serviceId = '', method = '') {
   return withSalon(salonId, async (client) => {
-    const totals = await one<{ sales: string; refunds: string; count: number; services: number }>(
+    const step = async <T,>(label: string, run: () => Promise<T>): Promise<T> => {
+      try {
+        return await run();
+      } catch (error) {
+        throw new Error(`[${label}] ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
+    const totals = await step('totals', () => one<{ sales: string; refunds: string; count: number; services: number }>(
       client,
       `with period as (
          select * from salon.invoices
@@ -272,8 +279,8 @@ export async function report(salonId: string, from: string, to: string, staffId 
               (select count(*)::int from period) as count,
               (select count(*)::int from salon.invoice_items it join period p on p.id = it.invoice_id where it.kind = 'service') as services`,
       [from, to, method || null, serviceId || null, staffId || null],
-    );
-    const byBarber = await many<{ name: string; total: string; count: number }>(
+    ));
+    const byBarber = await step('byBarber', () => many<{ name: string; total: string; count: number }>(
       client,
       `select st.name, coalesce(sum(it.line_total), 0) as total, count(*)::int as count
          from salon.invoice_items it
@@ -283,8 +290,8 @@ export async function report(salonId: string, from: string, to: string, staffId 
           and ($3::uuid is null or st.id = $3::uuid)
         group by st.name order by total desc`,
       [from, to, staffId || null],
-    );
-    const byService = await many<{ name: string; total: string; count: number }>(
+    ));
+    const byService = await step('byService', () => many<{ name: string; total: string; count: number }>(
       client,
       `select it.name_ar as name, coalesce(sum(it.line_total), 0) as total, sum(it.qty)::int as count
          from salon.invoice_items it join salon.invoices i on i.id = it.invoice_id
@@ -292,14 +299,14 @@ export async function report(salonId: string, from: string, to: string, staffId 
           and ($3::uuid is null or it.ref_id = $3::uuid)
         group by it.name_ar order by total desc limit 12`,
       [from, to, serviceId || null],
-    );
-    const byPayment = await many<{ method: string; total: string; count: number }>(
+    ));
+    const byPayment = await step('byPayment', () => many<{ method: string; total: string; count: number }>(
       client,
       `select payment_method as method, coalesce(sum(total), 0) as total, count(*)::int as count
          from salon.invoices where created_at >= $1::timestamptz and created_at < $2::timestamptz and status <> 'void'
         group by payment_method order by total desc`,
       [from, to],
-    );
+    ));
     return { totals, byBarber, byService, byPayment };
   });
 }
