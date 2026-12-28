@@ -724,6 +724,83 @@ export function createOfficeScene(canvas, options) {
   /* The pipeline that turns a lit room into a photograph: ACES, ambient
      occlusion, bloom on the emissives, a shallow depth of field. */
   const post = createPost(renderer, scene, camera, { focus: BASE_DIST });
+
+  /* ------------------------------------------------------------ perf probe
+     Open the page with ?perf=1 to get a measurement API on window.__nxPerf.
+     It renders synchronously and waits for the GPU, so the numbers are real
+     frame costs rather than whatever requestAnimationFrame was allowed to do.
+     Nothing here runs without the query parameter. */
+  if (new URLSearchParams(location.search).has('perf')) {
+    const gl = renderer.getContext();
+    const sync = function () { if (gl.finish) gl.finish(); };
+    const stats = function (times) {
+      const a = times.slice().sort(function (x, y) { return x - y; });
+      const mean = a.reduce(function (s2, v) { return s2 + v; }, 0) / a.length;
+      return {
+        n: a.length,
+        p50: +a[Math.floor(a.length * 0.5)].toFixed(2),
+        p95: +a[Math.floor(a.length * 0.95)].toFixed(2),
+        min: +a[0].toFixed(2),
+        mean: +mean.toFixed(2),
+      };
+    };
+    window.__nxPerf = {
+      info: function () {
+        return {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          programs: renderer.info.programs ? renderer.info.programs.length : -1,
+          textures: renderer.info.memory.textures,
+          geometries: renderer.info.memory.geometries,
+          dpr: renderer.getPixelRatio(),
+          quality: post.getQuality(),
+          shadows: renderer.shadowMap.enabled && !!(keyLight && keyLight.castShadow),
+        };
+      },
+      /* the whole frame: scene + post */
+      full: function (n) {
+        const t = [];
+        for (let i = 0; i < n; i++) {
+          const t0 = performance.now();
+          post.render();
+          sync();
+          t.push(performance.now() - t0);
+        }
+        return stats(t);
+      },
+      /* the scene alone, no post: tells scene cost from post cost */
+      sceneOnly: function (n) {
+        const t = [];
+        for (let i = 0; i < n; i++) {
+          const t0 = performance.now();
+          renderer.render(scene, camera);
+          sync();
+          t.push(performance.now() - t0);
+        }
+        return stats(t);
+      },
+      set: function (name, on) {
+        const p = post.passes;
+        if (name === 'ssao' && p.ssao) p.ssao.enabled = on;
+        else if (name === 'bloom' && p.bloom) p.bloom.enabled = on;
+        else if (name === 'bokeh' && p.bokeh) p.bokeh.enabled = on;
+        else if (name === 'smaa' && p.smaa) p.smaa.enabled = on;
+        else if (name === 'grade' && p.grade) p.grade.enabled = on;
+        else if (name === 'shadows') {
+          renderer.shadowMap.enabled = on;
+          if (keyLight) keyLight.castShadow = on;
+          scene.traverse(function (o) { if (o.isMesh && o.material) o.material.needsUpdate = true; });
+        } else if (name === 'dpr') {
+          renderer.setPixelRatio(on);
+          const r = canvas.getBoundingClientRect();
+          renderer.setSize(Math.round(r.width), Math.round(r.height), false);
+          post.setSize(Math.round(r.width * on), Math.round(r.height * on));
+        } else return { ok: false };
+        return { ok: true, info: window.__nxPerf.info() };
+      },
+    };
+  }
+
   keep({ dispose: function () { post.dispose(); } });
 
   /* ------------------------------------------------------------ materials */

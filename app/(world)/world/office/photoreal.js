@@ -341,7 +341,7 @@ export function createPost(renderer, scene, camera, options) {
     setQuality: setQuality,
     setFocus: setFocus,
     getQuality: function () { return quality; },
-    passes: { ssao: ssao, bloom: bloom, bokeh: bokeh },
+    passes: { ssao: ssao, bloom: bloom, bokeh: bokeh, smaa: smaa, grade: gradePass, gamma: gamma },
     dispose: function () {
       composer.passes.forEach(function (pass) {
         if (pass.dispose) pass.dispose();
