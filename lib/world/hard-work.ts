@@ -64,6 +64,7 @@ Rules:
 - The goal is one sentence, in the owner's terms, saying what will exist when this is done.
 - Between one and {MAX_STEPS} steps. Fewer is better: two real steps beat five thin ones.
 - Every step names one employee from the roster by slug, and only from the roster.
+- Route to the specialist who owns the work. Take a step yourself only when no specialist owns it (a brief that is purely a decision between departments), and say in the instruction why you took it.
 - Every step is independently executable: its instruction must contain everything the executor needs, because they will not see this plan or the other steps' outputs unless you put them in the instruction.
 - Every acceptance line must be checkable by someone reading the output: say what must be present, what must be sourced, what must not appear.
 - Order the steps so each can use the previous one's output where that helps.
@@ -81,6 +82,7 @@ Reply with only this JSON object, no prose before or after:
 - الهدف جملة واحدة، بلغة المالك، تقول ما الذي سيكون موجودًا عند الانتهاء.
 - من خطوة إلى {MAX_STEPS} خطوات. الأقل أفضل: خطوتان حقيقيتان أفضل من خمس خطوات هزيلة.
 - كل خطوة تُسمّي موظفًا واحدًا من الفريق بالـ slug، ومن الفريق فقط.
+- أسنِد العمل إلى صاحب التخصص. لا تأخذ خطوة لنفسك إلا إذا لم يكن لها صاحب بين المتخصصين (موجز قرار بين أقسام)، واذكر في التعليمات لماذا أخذتها.
 - كل خطوة قابلة للتنفيذ باستقلال: تعليماتها تحتوي كل ما يحتاجه المنفّذ، لأنه لن يرى هذه الخطة ولا مخرجات الخطوات الأخرى إلا إذا وضعتها أنت في التعليمات.
 - كل سطر معيار إنجاز يجب أن يستطيع أحدهم التحقق منه بقراءة المخرَج: قل ما يجب أن يوجد، وما يجب أن يكون موثّقًا بمصدر، وما يجب ألا يظهر.
 - رتّب الخطوات بحيث تستفيد كل خطوة من مخرَج ما قبلها حيث يفيد ذلك.
@@ -106,6 +108,10 @@ Fail it if any of these is true:
 - it is filler around a missing deliverable;
 - it answers a different question than the one asked.
 
+Two things are not failures:
+- The work stops at a decision that belongs to the owner (a price, a spend, a public promise, a legal commitment) and asks him instead of inventing the figure. That is the correct behaviour: pass that part, and say in the verdict that it is waiting on the owner. Never ask the author to invent a number, a source or a commitment to satisfy a criterion.
+- The work says plainly that it could not verify something and names what would have to be checked. That is honesty, not a gap to fail.
+
 Pass it only if a careful person could act on it as it stands. Be specific: name the sentence or the gap, and say what must change. Do not rewrite the work yourself.
 
 Reply with only this JSON object, no prose before or after:
@@ -123,6 +129,10 @@ Reply with only this JSON object, no prose before or after:
 - المخرَج يصف عملًا لم يُنفَّذ، أو يدّعي أن زميلًا فعل شيئًا؛
 - حشو حول مُخرَج غائب؛
 - يجيب على سؤال غير الذي طُلب.
+
+أمران ليسا إخفاقًا:
+- أن يتوقف العمل عند قرار يخص المالك (سعر، إنفاق، وعد علني، التزام قانوني) ويسأله بدل اختراع الرقم. هذا هو السلوك الصحيح: أجِز هذا الجزء، وقل في حكمك إنه ينتظر المالك. ولا تطلب من الكاتب أبدًا أن يخترع رقمًا أو مصدرًا أو التزامًا لاستيفاء المعيار.
+- أن يقول العمل صراحة إنه لم يستطع التحقق من شيء، ويسمّي ما يجب التحقق منه. هذه أمانة، لا ثغرة تُخفِق.
 
 أجزه فقط إذا كان شخص متيقظ يستطيع أن يتصرف على أساسه كما هو. كن محددًا: سمِّ الجملة أو الفجوة، وقل ما يجب أن يتغير. لا تُعد كتابة العمل بنفسك.
 
