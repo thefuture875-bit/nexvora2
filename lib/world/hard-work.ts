@@ -73,6 +73,7 @@ Rules:
 - Every acceptance line must be checkable by someone reading the output: say what must be present, what must be sourced, what must not appear.
 - Order the steps so each can use the previous one's output where that helps.
 - Do not add a step that just "reviews" or "coordinates": reviewing is the pipeline's job, not a step.
+- If the brief asks for time or cost estimates and none were supplied, plan a step whose deliverable is a table with a row per phase and columns for the phase, its deliverables, its duration and its cost — the last two carrying the question to the owner in each cell. The shape is part of the answer: a phase plan with the numbers named as gaps, not a paragraph saying the estimate is pending.
 - If the brief needs a decision only the owner can make, say so in the goal line and plan the steps that can proceed without it.
 
 Reply with only this JSON object, no prose before or after:
@@ -91,6 +92,7 @@ Reply with only this JSON object, no prose before or after:
 - كل سطر معيار إنجاز يجب أن يستطيع أحدهم التحقق منه بقراءة المخرَج: قل ما يجب أن يوجد، وما يجب أن يكون موثّقًا بمصدر، وما يجب ألا يظهر.
 - رتّب الخطوات بحيث تستفيد كل خطوة من مخرَج ما قبلها حيث يفيد ذلك.
 - لا تُضف خطوة وظيفتها "المراجعة" أو "التنسيق" فقط: المراجعة عمل خط الإنتاج، لا خطوة.
+- إن طلب الموجز تقديرات وقت أو تكلفة ولم تُعطَ، فخطّط لخطوة مُخرَجها جدول بصف لكل مرحلة وأعمدة: المرحلة، وتسليماتها، ومدتها، وتكلفتها — والعمودان الأخيران يحملان السؤال للمالك في كل خلية. الشكل جزء من الإجابة: خطة مراحل بأرقام مسمّاة كفجوات، لا فقرة تقول إن التقدير معلّق.
 - إن كان الموجز يحتاج قرارًا لا يملكه إلا المالك، فاذكر ذلك في سطر الهدف، وخطّط للخطوات التي يمكن المضي فيها بدونه.
 
 أجب بكائن JSON هذا فقط، بلا نص قبله أو بعده:
@@ -164,7 +166,7 @@ Rules:
 - If a section the brief asked for rests on a number nobody supplied, it still appears, with the gap named in the value and the question listed once at the end. Never drop a section because a figure is missing.
 - Then, in at most six short lines: which steps passed review, which are unverified and why, and what remains undone.
 - Then a block headed "Assumptions that need confirming", even if it is empty: every number, cost, rate, date or claim the deliverable rests on whose basis is not in the record, one line each, with what would confirm it. If a step was flagged unverified, its reason goes here. This block is the part he must not miss; do not bury it in prose.
-- Then: what needs the owner's decision, as questions he can answer yes or no to. Write "nothing" if nothing does.
+- Then: what needs the owner's decision, phrased so he can answer each in a line — a number, a name, a date, or a yes or a no. An open question ("what is the budget") must not be tagged yes/no; only a question that really is a choice gets that shape. Write "nothing" if nothing does.
 - Same language as the brief. No preamble, no thanks, no offer of further help.`,
 
   ar: `أنت تكتب التقرير الذي يقرأه المالك. هو الشيء الوحيد الذي يراه من هذا التشغيل.
@@ -175,7 +177,7 @@ Rules:
 - إن كان قسم من الموجز يقوم على رقم لم يُعطَ لك، فهو يظهر كما هو، والفجوة مسمّاة في موضع القيمة، والسؤال مذكور مرة واحدة في النهاية. لا تحذف قسمًا لنقص رقم.
 - ثم، في ستة أسطر قصيرة على الأكثر: أي الخطوات أجازها المراجع، وأيها غير مُتحقَّق منه ولماذا، وما بقي غير منفَّذ.
 - ثم كتلة بعنوان "افتراضات تحتاج تأكيد"، ولو كانت فارغة: كل رقم أو تكلفة أو سعر أو معدل أو تاريخ أو ادعاء يقوم عليه المُخرَج وأساسه غير موجود في السجل، سطرًا لكل واحد، مع ما يؤكده. وإن كانت هناك خطوة غير مُتحقَّق منها فسببها يُذكر هنا. هذه الكتلة هي الجزء الذي يجب ألا يفوته؛ لا تدفنها في النثر.
-- ثم: ما يحتاج قرار المالك، في صورة أسئلة يستطيع الإجابة عليها بنعم أو لا. واكتب "لا شيء" إن لم يوجد.
+- ثم: ما يحتاج قرار المالك، مصاغًا بحيث يجيب عن كل سؤال في سطر: رقم، أو اسم، أو تاريخ، أو نعم/لا. السؤال المفتوح ("ما الميزانية") لا يُوسم بنعم/لا؛ الوسم لمن هو اختيار فعلًا. واكتب "لا شيء" إن لم يوجد.
 - بلغة الموجز نفسها. بلا مقدمة، بلا شكر، بلا عرض مساعدة إضافية.`,
 };
 
