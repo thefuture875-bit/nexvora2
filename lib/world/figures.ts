@@ -35,6 +35,48 @@ export function splitAssumptions(text: string): { body: string; assumptions: str
   return { body: text.slice(0, at), assumptions: text.slice(at) };
 }
 
+/**
+ * Number words, so "خمس صفحات" in the brief excuses "5 صفحات" in the deliverable.
+ *
+ * Without this the check calls a page count the owner wrote himself an invented
+ * figure, which is the false positive that would make the gate useless in
+ * Arabic. Only the words that appear in ordinary business writing are listed,
+ * and they map to the plain value: the check is asking whether a number has a
+ * basis, not parsing a sentence.
+ */
+// "one" and "واحد" are left out on purpose: in business writing they are far more
+// often a label or a pronoun ("tier one", "الخطوة واحد") than a quantity, and a
+// false figure is what makes a gate unusable.
+const NUMBER_WORDS: Record<string, number> = {
+  'صفر': 0, 'اثنان': 2, 'اثنين': 2, 'اثنتان': 2, 'اثنتين': 2,
+  'ثلاثة': 3, 'ثلاث': 3, 'أربعة': 4, 'أربع': 4, 'خمسة': 5, 'خمس': 5, 'ستة': 6, 'ست': 6,
+  'سبعة': 7, 'سبع': 7, 'ثمانية': 8, 'ثمان': 8, 'تسعة': 9, 'تسع': 9, 'عشرة': 10, 'عشر': 10,
+  'عشرون': 20, 'عشرين': 20, 'ثلاثون': 30, 'ثلاثين': 30, 'أربعون': 40, 'أربعين': 40,
+  'خمسون': 50, 'خمسين': 50, 'ستون': 60, 'ستين': 60, 'سبعون': 70, 'سبعين': 70,
+  'ثمانون': 80, 'ثمانين': 80, 'تسعون': 90, 'تسعين': 90, 'مئة': 100, 'مائة': 100,
+  'مئتان': 200, 'مئتين': 200, 'ألف': 1000, 'الف': 1000, 'ألفان': 2000, 'ألفين': 2000,
+  'مليون': 1_000_000, 'نصف': 0.5, 'ربع': 0.25,
+  two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17,
+  eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
+  seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000, million: 1_000_000,
+  half: 0.5, dozen: 12,
+};
+
+/** Arabic letters that are written several ways in the wild, folded to one. */
+const fold = (word: string): string =>
+  word.replace(/[\u064B-\u0652\u0670]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+
+const wordsAsFigures = (text: string): string[] => {
+  const found: string[] = [];
+  for (const raw of text.split(/[^\p{L}]+/u)) {
+    if (!raw) continue;
+    const value = NUMBER_WORDS[raw] ?? NUMBER_WORDS[fold(raw)];
+    if (value !== undefined) found.push(String(value));
+  }
+  return found;
+};
+
 /** The figures in a piece of text, normalized: commas removed, Arabic digits read as Latin. */
 export function figures(text: string): string[] {
   const cleaned = toLatin(text)
@@ -43,7 +85,7 @@ export function figures(text: string): string[] {
     // Digits glued to letters are a name or a version, not a quantity.
     .replace(/[\p{L}]\d+(?:\.\d+)*|\d+[\p{L}]/gu, ' ');
   const found = cleaned.match(/\d[\d,]*(?:\.\d+)?/g) ?? [];
-  return found.map((value) => value.replace(/,/g, '').replace(/\.$/, '')).filter((value) => value.length > 0);
+  return [...found.map((value) => value.replace(/,/g, '').replace(/\.$/, '')).filter((value) => value.length > 0), ...wordsAsFigures(text)];
 }
 
 /**
@@ -73,6 +115,9 @@ export function derivedFigures(record: string, limit = 40): Set<string> {
     const next: number[] = [];
     for (const a of left) {
       for (const b of right) {
+        // Two different figures, never one doubled: a number that only equals
+        // twice itself is not evidence that it came from the record.
+        if (a === b) continue;
         for (const value of [a + b, a - b, a * b, b === 0 ? Number.NaN : a / b]) {
           if (!Number.isFinite(value)) continue;
           add(value);

@@ -313,7 +313,10 @@ export function routeSteps(
     // correct assignment is never second-guessed on a near tie.
     const directorTookIt = !named || named.id === directorId;
     const namedScore = named ? score(named, step) : -1;
-    const clearlyBetter = !directorTookIt && bestScore > 0 && bestScore - namedScore >= 2;
+    // Only move a step off a named specialist on strong evidence: they scored
+    // nothing for it and someone else scored clearly. A weak nudge is how a
+    // correct assignment gets moved to the wrong person.
+    const clearlyBetter = !directorTookIt && namedScore <= 0 && bestScore >= 3;
     if (!directorTookIt && !clearlyBetter) return step;
     const was = step.employee || 'nobody';
     const why = directorTookIt ? 'the plan named the director or nobody' : `${was} scored ${namedScore} on this work and ${best.slug} scored ${bestScore}`;

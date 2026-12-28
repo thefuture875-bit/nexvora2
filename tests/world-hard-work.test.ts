@@ -147,3 +147,13 @@ test('arithmetic the brief asked for is not an invented figure', async () => {
   // assumption, and it is the author's job to say so.
   assert.deepEqual(unsourcedFigures('الميزانية الأسبوعية 1,000 جنيه (4,000 على 4 أسابيع).', record), ['4']);
 });
+
+test('a number the brief wrote as a word is not an invented figure', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'عميل طلب عرض سعر لموقع تعريفي من خمس صفحات.';
+  // The author writes the page count as a digit: it is the owner's own number.
+  assert.deepEqual(unsourcedFigures('عرض سعر لموقع من 5 صفحات.', record), []);
+  assert.deepEqual(unsourcedFigures('A quote for a five-page site.', 'a five page site'), []);
+  // A figure that nobody wrote, in words or digits, is still caught.
+  assert.deepEqual(unsourcedFigures('عرض سعر لموقع من 12 صفحة.', record), ['12']);
+});
