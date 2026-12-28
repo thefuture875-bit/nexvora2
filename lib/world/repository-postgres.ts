@@ -3,7 +3,7 @@ import { ConflictError, InvalidTransitionError, NotFoundError, WorldError } from
 import { employeeProblems, normalizeEmployee, usd } from './lifecycle.ts';
 import { isUuid } from './ids.ts';
 import type { WorldRepository } from './repository.ts';
-import type { Employee, Language, LlmCall, ModelRef, NewEmployee, NewLlmCall, NewTask, Provider, Task, TaskFilter, TaskResult } from './types.ts';
+import type { Employee, Language, LlmCall, ModelRef, NewEmployee, NewLlmCall, NewRun, NewTask, Provider, Run, RunPlan, RunResult, RunUsage, Task, TaskFilter, TaskKind, TaskResult, Verdict } from './types.ts';
 
 /** The slice of a `pg` client this repository needs, so tests can pass a fake. */
 export type Queryable = {
@@ -13,7 +13,9 @@ export type Queryable = {
 const EMPLOYEE_COLUMNS =
   'id, slug, name, name_ar, role, department, language, system_prompt, provider, model, temperature, max_output_tokens, fallback_chain, monthly_budget_usd, status, created_at, updated_at';
 const TASK_COLUMNS =
-  'id, employee_id, title, brief, status, input, output, error, tokens_in, tokens_out, cost_usd, created_at, updated_at, started_at, finished_at, retry_of, cancelled_at';
+  'id, employee_id, title, brief, status, input, output, error, tokens_in, tokens_out, cost_usd, created_at, updated_at, started_at, finished_at, retry_of, cancelled_at, run_id, kind, acceptance, reviewed_by, verdict, review_notes, round';
+const RUN_COLUMNS =
+  'id, title, brief, status, plan, output, error, verdict, tokens_in, tokens_out, cost_usd, created_at, updated_at, started_at, finished_at';
 const CALL_COLUMNS =
   'id, task_id, employee_id, provider, model, attempt, tokens_in, cached_tokens, tokens_out, cost_usd, latency_ms, status, error, created_at';
 
@@ -78,6 +80,34 @@ export function toTask(row: Record<string, unknown>): Task {
     finishedAt: isoOrNull(row.finished_at),
     retryOf: strOrNull(row.retry_of),
     cancelledAt: isoOrNull(row.cancelled_at),
+    runId: strOrNull(row.run_id),
+    kind: (str(row.kind) || 'work') as TaskKind,
+    acceptance: strOrNull(row.acceptance),
+    reviewedBy: strOrNull(row.reviewed_by),
+    verdict: (strOrNull(row.verdict) as Verdict | null) ?? null,
+    reviewNotes: strOrNull(row.review_notes),
+    round: Math.max(1, Math.trunc(num(row.round ?? 1))),
+  };
+}
+
+export function toRun(row: Record<string, unknown>): Run {
+  const plan = row.plan;
+  return {
+    id: str(row.id),
+    title: str(row.title),
+    brief: str(row.brief),
+    status: str(row.status) as Run['status'],
+    plan: typeof plan === 'string' ? (JSON.parse(plan) as RunPlan) : ((plan as RunPlan | null) ?? null),
+    output: strOrNull(row.output),
+    error: strOrNull(row.error),
+    verdict: (strOrNull(row.verdict) as Verdict | null) ?? null,
+    tokensIn: num(row.tokens_in),
+    tokensOut: num(row.tokens_out),
+    costUsd: usd(num(row.cost_usd)),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+    startedAt: isoOrNull(row.started_at),
+    finishedAt: isoOrNull(row.finished_at),
   };
 }
 
@@ -179,8 +209,19 @@ export class PostgresWorldRepository implements WorldRepository {
     }
     try {
       const row = await this.one(
-        `insert into world_tasks (employee_id, title, brief, input, retry_of) values ($1, $2, $3, $4::jsonb, $5) returning ${TASK_COLUMNS}`,
-        [input.employeeId, title, brief, JSON.stringify(input.input ?? {}), retryOf],
+        `insert into world_tasks (employee_id, title, brief, input, retry_of, run_id, kind, acceptance, round)
+         values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9) returning ${TASK_COLUMNS}`,
+        [
+          input.employeeId,
+          title,
+          brief,
+          JSON.stringify(input.input ?? {}),
+          retryOf,
+          input.runId ?? null,
+          input.kind ?? 'work',
+          input.acceptance ?? null,
+          Math.max(1, Math.trunc(input.round ?? 1)),
+        ],
       );
       if (!row) throw new WorldError('task insert returned no row');
       return toTask(row);
@@ -275,6 +316,103 @@ export class PostgresWorldRepository implements WorldRepository {
       [cutoff.toISOString(), reason.trim() || 'abandoned'],
     );
     return rows.map(toTask);
+  }
+
+  async setTaskVerdict(id: string, verdict: Verdict, reviewedBy: string | null, notes: string | null): Promise<Task> {
+    const row = await this.one(
+      `update world_tasks set verdict = $2, reviewed_by = $3, review_notes = $4, updated_at = now()
+        where id = $1 returning ${TASK_COLUMNS}`,
+      [id, verdict, reviewedBy, notes],
+    );
+    if (!row) throw new NotFoundError('task');
+    return toTask(row);
+  }
+
+  async listRunTasks(runId: string): Promise<Task[]> {
+    const { rows } = await this.db.query(
+      `select ${TASK_COLUMNS} from world_tasks where run_id = $1 order by created_at, id`,
+      [runId],
+    );
+    return rows.map(toTask);
+  }
+
+  async createRun(input: NewRun): Promise<Run> {
+    const title = input.title?.trim();
+    const brief = input.brief?.trim();
+    if (!title) throw new ConflictError('run title is required');
+    if (!brief) throw new ConflictError('run brief is required');
+    const row = await this.one(
+      `insert into world_runs (title, brief) values ($1, $2) returning ${RUN_COLUMNS}`,
+      [title, brief],
+    );
+    if (!row) throw new WorldError('run insert returned no row');
+    return toRun(row);
+  }
+
+  async getRun(id: string): Promise<Run | null> {
+    const row = await this.one(`select ${RUN_COLUMNS} from world_runs where id = $1`, [id]);
+    return row ? toRun(row) : null;
+  }
+
+  async listRuns(limit = 20): Promise<Run[]> {
+    const capped = limit > 0 ? Math.min(limit, 500) : 20;
+    const { rows } = await this.db.query(
+      `select ${RUN_COLUMNS} from world_runs order by created_at desc, id desc limit $1`,
+      [capped],
+    );
+    return rows.map(toRun);
+  }
+
+  async claimRun(id: string): Promise<Run | null> {
+    const row = await this.one(
+      `update world_runs set status = 'running', started_at = now(), updated_at = now()
+        where id = $1 and status = 'queued' returning ${RUN_COLUMNS}`,
+      [id],
+    );
+    return row ? toRun(row) : null;
+  }
+
+  async setRunPlan(id: string, plan: RunPlan): Promise<Run> {
+    const row = await this.one(
+      `update world_runs set plan = $2::jsonb, updated_at = now() where id = $1 returning ${RUN_COLUMNS}`,
+      [id, JSON.stringify(plan)],
+    );
+    if (!row) throw new NotFoundError('run');
+    return toRun(row);
+  }
+
+  async addRunCost(id: string, usage: RunUsage): Promise<Run> {
+    const row = await this.one(
+      `update world_runs set cost_usd = cost_usd + $2, tokens_in = tokens_in + $3, tokens_out = tokens_out + $4, updated_at = now()
+        where id = $1 returning ${RUN_COLUMNS}`,
+      [id, usd(usage.costUsd), Math.max(0, Math.trunc(usage.tokensIn)), Math.max(0, Math.trunc(usage.tokensOut))],
+    );
+    if (!row) throw new NotFoundError('run');
+    return toRun(row);
+  }
+
+  async finishRun(id: string, result: RunResult): Promise<Run> {
+    const row = await this.one(
+      `update world_runs set status = 'succeeded', output = $2, verdict = $3, error = null, finished_at = now(), updated_at = now()
+        where id = $1 and status = 'running' returning ${RUN_COLUMNS}`,
+      [id, result.output, result.verdict],
+    );
+    if (row) return toRun(row);
+    const current = await this.one('select status from world_runs where id = $1', [id]);
+    if (!current) throw new NotFoundError('run');
+    throw new InvalidTransitionError(str(current.status), 'succeeded');
+  }
+
+  async failRun(id: string, error: string): Promise<Run> {
+    const row = await this.one(
+      `update world_runs set status = 'failed', error = $2, verdict = 'fail', finished_at = now(), updated_at = now()
+        where id = $1 and status = 'running' returning ${RUN_COLUMNS}`,
+      [id, error.trim() || 'unknown error'],
+    );
+    if (row) return toRun(row);
+    const current = await this.one('select status from world_runs where id = $1', [id]);
+    if (!current) throw new NotFoundError('run');
+    throw new InvalidTransitionError(str(current.status), 'failed');
   }
 
   async recordLlmCall(input: NewLlmCall): Promise<LlmCall> {

@@ -35,6 +35,13 @@ function task(overrides: Partial<Task> = {}): Task {
     finishedAt: null,
     retryOf: null,
     cancelledAt: null,
+    runId: null,
+    kind: 'work',
+    acceptance: null,
+    reviewedBy: null,
+    verdict: null,
+    reviewNotes: null,
+    round: 1,
     ...overrides,
   };
 }

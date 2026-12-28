@@ -31,9 +31,19 @@ async function scratch(): Promise<{ pool: pg.Pool; drop: () => Promise<void> }> 
   const target = new URL(url as string);
   target.pathname = `/${name}`;
   const pool = new pg.Pool({ connectionString: target.toString(), max: 2 });
+  let dropping = false;
+  // The forced drop closes whatever socket is left, and the pool reports that on
+  // a client nobody is waiting for. Left unhandled it becomes an uncaught
+  // exception that node attributes to whichever test happens to be running, so
+  // a clean teardown looks like a failure. While the test runs, a client error
+  // is a real one and still fails it.
+  pool.on('error', (error) => {
+    if (!dropping) throw error;
+  });
   return {
     pool,
     drop: async () => {
+      dropping = true;
       await pool.end();
       await admin.query(`drop database if exists ${name} with (force)`);
       await admin.end();

@@ -109,8 +109,8 @@ test('creating an employee sends the normalised values in column order', async (
     SEED_EMPLOYEES[0].systemPrompt,
     'gemini',
     'gemini-flash-latest',
-    0.4,
-    4000,
+    0.3,
+    8000,
     JSON.stringify(SEED_EMPLOYEES[0].fallbackChain),
     2,
     'active',
@@ -218,8 +218,8 @@ test('a retry checks the original exists and inserts retry_of', async () => {
     retryOf: taskRow.id,
   });
   assert.equal(task.retryOf, taskRow.id);
-  assert.match(db.calls[1].sql, /insert into world_tasks \(employee_id, title, brief, input, retry_of\)/);
-  assert.equal(db.calls[1].values?.at(-1), taskRow.id);
+  assert.match(db.calls[1].sql, /insert into world_tasks \(employee_id, title, brief, input, retry_of,/);
+  assert.equal(db.calls[1].values?.[4], taskRow.id);
 
   const missing = new FakePg([[]]);
   await assert.rejects(

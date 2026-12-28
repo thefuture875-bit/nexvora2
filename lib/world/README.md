@@ -15,7 +15,7 @@ the build, the tests and the site all work with no database configured.
 | `repository-memory.ts` | `MemoryWorldRepository`, used by tests and local work. Same rules as Postgres. |
 | `repository-postgres.ts` | `PostgresWorldRepository` plus row mapping. Built on `pg`, no ORM. |
 | `migrate.ts` | Reads `migrations/*.sql`, applies what is pending, records it in `world_schema_migrations`. |
-| `migrations/0001_world.sql` | The tables, constraints and indexes. |
+| `migrations/*.sql` | The schema, one file per change: tables, the roster columns, runs, task control. Each is applied once and checksummed. |
 | `seed.ts` | The roster of eight employees as data, plus an idempotent seeder. |
 | `ai/types.ts` | `ChatRequest` / `ChatResult` and `ProviderError`. One shape for every vendor. |
 | `ai/gemini.ts`, `ai/openai.ts`, `ai/anthropic.ts` | Adapters over plain `fetch`. No vendor SDKs. |
@@ -184,7 +184,9 @@ queued ──► running ──► succeeded
 - A run whose instance died stays `running` with no progress. Any `running` task
   untouched for `STALE_TASK_MS` (ten minutes) is failed as abandoned, in one
   statement, by `POST /api/world/maintenance/recover` (owner only) and by the
-  next task creation. A fresh run is never touched.
+  next single-task creation. A fresh run is never touched. A run row is not
+  recovered this way: its steps are, but the run itself stays `running` until
+  the owner starts another brief.
 
 ## The roster
 

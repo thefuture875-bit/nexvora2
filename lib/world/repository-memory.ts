@@ -1,7 +1,7 @@
 import { ConflictError, NotFoundError } from './errors.ts';
 import { assertTransition, employeeProblems, normalizeEmployee, usd } from './lifecycle.ts';
 import type { WorldRepository } from './repository.ts';
-import type { Employee, LlmCall, NewEmployee, NewLlmCall, NewTask, Task, TaskFilter, TaskResult } from './types.ts';
+import type { Employee, LlmCall, NewEmployee, NewLlmCall, NewRun, NewTask, Run, RunPlan, RunResult, RunUsage, Task, TaskFilter, TaskResult, Verdict } from './types.ts';
 
 const copy = <T>(value: T): T => structuredClone(value);
 const now = (): string => new Date().toISOString();
@@ -17,6 +17,7 @@ export class MemoryWorldRepository implements WorldRepository {
   private readonly slugIndex = new Map<string, string>();
   private readonly tasks = new Map<string, Task>();
   private readonly calls = new Map<string, LlmCall[]>();
+  private readonly runs = new Map<string, Run>();
 
   constructor(seed: readonly NewEmployee[] = []) {
     for (const employee of seed) this.insertEmployee(employee);
@@ -81,6 +82,13 @@ export class MemoryWorldRepository implements WorldRepository {
       finishedAt: null,
       retryOf,
       cancelledAt: null,
+      runId: input.runId ?? null,
+      kind: input.kind ?? 'work',
+      acceptance: input.acceptance ?? null,
+      reviewedBy: null,
+      verdict: null,
+      reviewNotes: null,
+      round: Math.max(1, Math.trunc(input.round ?? 1)),
     };
     this.tasks.set(task.id, task);
     return copy(task);
@@ -169,6 +177,119 @@ export class MemoryWorldRepository implements WorldRepository {
       changed.push(copy(task));
     }
     return changed;
+  }
+
+  async setTaskVerdict(id: string, verdict: Verdict, reviewedBy: string | null, notes: string | null): Promise<Task> {
+    const task = this.tasks.get(id);
+    if (!task) throw new NotFoundError('task');
+    task.verdict = verdict;
+    task.reviewedBy = reviewedBy;
+    task.reviewNotes = notes;
+    task.updatedAt = now();
+    return copy(task);
+  }
+
+  async listRunTasks(runId: string): Promise<Task[]> {
+    // Insertion order, not timestamp order: several steps of one run are created
+    // inside the same millisecond, and a report that reads out of order is wrong.
+    return [...this.tasks.values()].filter((task) => task.runId === runId).map(copy);
+  }
+
+  async createRun(input: NewRun): Promise<Run> {
+    const title = input.title?.trim();
+    const brief = input.brief?.trim();
+    if (!title) throw new ConflictError('run title is required');
+    if (!brief) throw new ConflictError('run brief is required');
+    const timestamp = now();
+    const run: Run = {
+      id: crypto.randomUUID(),
+      title,
+      brief,
+      status: 'queued',
+      plan: null,
+      output: null,
+      error: null,
+      verdict: null,
+      tokensIn: 0,
+      tokensOut: 0,
+      costUsd: 0,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      startedAt: null,
+      finishedAt: null,
+    };
+    this.runs.set(run.id, run);
+    return copy(run);
+  }
+
+  async getRun(id: string): Promise<Run | null> {
+    const run = this.runs.get(id);
+    return run ? copy(run) : null;
+  }
+
+  async listRuns(limit = 20): Promise<Run[]> {
+    const capped = limit > 0 ? Math.min(limit, 500) : 20;
+    return [...this.runs.values()]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+      .slice(0, capped)
+      .map(copy);
+  }
+
+  async claimRun(id: string): Promise<Run | null> {
+    const run = this.runs.get(id);
+    if (!run || run.status !== 'queued') return null;
+    const timestamp = now();
+    run.status = 'running';
+    run.startedAt = timestamp;
+    run.updatedAt = timestamp;
+    return copy(run);
+  }
+
+  private runningRun(id: string): Run {
+    const run = this.runs.get(id);
+    if (!run) throw new NotFoundError('run');
+    return run;
+  }
+
+  async setRunPlan(id: string, plan: RunPlan): Promise<Run> {
+    const run = this.runningRun(id);
+    run.plan = copy(plan);
+    run.updatedAt = now();
+    return copy(run);
+  }
+
+  async addRunCost(id: string, usage: RunUsage): Promise<Run> {
+    const run = this.runningRun(id);
+    run.costUsd = usd(run.costUsd + usage.costUsd);
+    run.tokensIn += Math.max(0, Math.trunc(usage.tokensIn));
+    run.tokensOut += Math.max(0, Math.trunc(usage.tokensOut));
+    run.updatedAt = now();
+    return copy(run);
+  }
+
+  async finishRun(id: string, result: RunResult): Promise<Run> {
+    const run = this.runningRun(id);
+    assertTransition(run.status, 'succeeded');
+    const timestamp = now();
+    run.status = 'succeeded';
+    run.output = result.output;
+    run.verdict = result.verdict;
+    run.error = null;
+    run.finishedAt = timestamp;
+    run.updatedAt = timestamp;
+    return copy(run);
+  }
+
+  async failRun(id: string, error: string): Promise<Run> {
+    const run = this.runningRun(id);
+    assertTransition(run.status, 'failed');
+    const timestamp = now();
+    run.status = 'failed';
+    run.error = error.trim() || 'unknown error';
+    run.verdict = 'fail';
+    run.finishedAt = timestamp;
+    run.updatedAt = timestamp;
+    return copy(run);
   }
 
   async recordLlmCall(input: NewLlmCall): Promise<LlmCall> {

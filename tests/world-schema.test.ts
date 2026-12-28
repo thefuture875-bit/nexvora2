@@ -63,9 +63,17 @@ test('seeding inserts every employee once and never overwrites one', async () =>
   assert.equal(statements[0].values?.[12], 2);
 
   existing = true;
+  statements.length = 0;
   const second = await seedEmployees(db, SEED_EMPLOYEES);
   assert.equal(second.length, 8);
   assert.ok(second.every((outcome) => !outcome.created && !outcome.replaced));
+  // One insert and one refresh statement per existing row: the rewritten prompts
+  // reach a live company without touching a name, a model or a budget.
+  assert.equal(statements.filter((entry) => /^insert into/i.test(entry.sql)).length, 8);
+  const refreshes = statements.filter((entry) => /system_prompt = \$2, temperature/.test(entry.sql));
+  assert.equal(refreshes.length, 8);
+  assert.doesNotMatch(refreshes[0].sql, /monthly_budget_usd = /);
+  assert.doesNotMatch(refreshes[0].sql, /\bmodel = /);
 });
 
 test('a row still carrying the placeholder name is replaced from the roster', async () => {
@@ -76,7 +84,7 @@ test('a row still carrying the placeholder name is replaced from the roster', as
       return { rows: /^\s*update/i.test(query) ? [{ id: 'employee-1' }] : [] };
     },
   };
-  assert.deepEqual(await seedEmployees(db, [SEED_EMPLOYEES[0]]), [{ slug: 'ceo', created: false, replaced: true }]);
+  assert.deepEqual(await seedEmployees(db, [SEED_EMPLOYEES[0]]), [{ slug: 'ceo', created: false, replaced: true, refreshed: false }]);
   assert.match(statements[1].sql, /where slug = \$1 and name = \$14/);
   assert.equal(statements[1].values?.[13], 'NEXVORA CEO');
   assert.equal(statements[1].values?.[1], 'Youssef');
@@ -84,7 +92,7 @@ test('a row still carrying the placeholder name is replaced from the roster', as
 
 test('task control adds cancellation and retry without rewriting history', () => {
   const control = readMigrations(new URL('../lib/world/migrations/', import.meta.url).pathname).find(
-    (migration) => migration.version === '0003',
+    (migration) => migration.version === '0004',
   );
   assert.ok(control);
   assert.match(control.sql, /add column if not exists retry_of uuid/);
