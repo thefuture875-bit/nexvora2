@@ -106,8 +106,16 @@ test('a step the director planned for himself is routed to the specialist who ow
     { employee: 'cfo', title: 'تحديد أسعار الباقات', instruction: 'حدد أسعار الباقات والتكلفة.', acceptance: 'e' },
   ];
   const second = routeSteps(misrouted, roster, 'e-ceo');
-  // Four matching words are enough to be sure; a weaker signal leaves the plan alone.
   assert.equal(second.steps[0].employee, 'cdo', 'design work leaves finance for the designer');
+
+  // The case that failed on a real brief: system design and schema named to the CFO.
+  const architecture = [
+    { employee: 'cfo', title: 'تصميم البنية التقنية وقاعدة البيانات', instruction: 'صمّم قاعدة البيانات والجداول والعلاقات بين الكيانات.', acceptance: 'f' },
+  ];
+  const withCto = [...roster, { slug: 'cto', id: 'e-cto', role: 'Chief Technology Officer', department: 'Technology', systemPrompt: 'البرمجة ومعمارية الأنظمة ومراجعة الكود.' }];
+  const third = routeSteps(architecture, withCto, 'e-ceo');
+  assert.equal(third.steps[0].employee, 'cto', 'a database design belongs to the CTO, not the CFO');
+  assert.match(third.notes[0], /routed to cto/);
   assert.equal(second.steps[1].employee, 'cfo', 'a correct assignment is left alone');
 });
 

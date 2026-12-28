@@ -261,6 +261,65 @@ export function parsePlan(
 }
 
 /**
+ * The clearest topics, by the words that name them, in both working languages.
+ *
+ * Fuzzy scoring over whole job descriptions was not enough: two live briefs put
+ * a database design on the finance officer because Arabic system words scored
+ * for finance. These are the cases where the owner of the work is not a matter
+ * of judgement, and a plan that names someone else is corrected. Two matching
+ * words, not one, so a passing mention does not move a step.
+ */
+const TOPIC_OWNER: readonly { slug: string; words: readonly string[] }[] = [
+  {
+    slug: 'cto',
+    words: [
+      'قاعدة البيانات', 'الجداول', 'العلاقات', 'البنية التقنية', 'المعمارية', 'هيكل النظام', 'المخطط',
+      'برمجة', 'الكود', 'واجهة برمجية', 'التقنية', 'الخوادم', 'الاستضافة',
+      'database', 'schema', 'tables', 'architecture', 'api', 'backend', 'infrastructure', 'system design',
+    ],
+  },
+  {
+    slug: 'cfo',
+    words: ['الميزانية', 'التكلفة', 'الأسعار', 'التسعير', 'الإيراد', 'الهامش', 'دراسة الجدوى', 'التدفق النقدي', 'budget', 'pricing', 'cost', 'margin', 'revenue'],
+  },
+  {
+    slug: 'cmo',
+    words: ['التسويق', 'الحملة', 'الإعلان', 'الرسالة', 'الجمهور', 'العلامة', 'السوق', 'campaign', 'marketing', 'audience', 'brand', 'copy'],
+  },
+  {
+    slug: 'cdo',
+    words: ['الهوية البصرية', 'التصميم', 'الواجهة', 'تجربة المستخدم', 'الألوان', 'الخطوط', 'design', 'identity', 'ux', 'ui', 'layout'],
+  },
+  {
+    slug: 'clo',
+    words: ['العقود', 'الشروط والأحكام', 'الامتثال', 'المخاطر القانونية', 'الخصوصية', 'contract', 'compliance', 'terms', 'privacy', 'legal'],
+  },
+  {
+    slug: 'cro',
+    words: ['البحث', 'المصادر', 'التحقق', 'المنافسين', 'دراسة السوق', 'research', 'sources', 'competitors', 'verify'],
+  },
+  {
+    slug: 'coo',
+    words: ['مراحل التنفيذ', 'الجدول الزمني', 'التسليمات', 'سير العمل', 'المواعيد النهائية', 'schedule', 'milestones', 'deliverables', 'workflow'],
+  },
+];
+
+/** The specialist the words themselves name, if any. */
+export function topicOwner(step: PlanStep, available: readonly string[]): string | null {
+  // The title names the topic; the instruction is where the details live and
+  // where words from other departments wander in. Reading only the title keeps a
+  // passing mention from moving a step.
+  const text = step.title.toLowerCase();
+  let best: { slug: string; hits: number } | null = null;
+  for (const topic of TOPIC_OWNER) {
+    if (!available.includes(topic.slug)) continue;
+    const hits = topic.words.filter((word) => text.includes(word.toLowerCase())).length;
+    if (hits >= 2 && (!best || hits > best.hits)) best = { slug: topic.slug, hits };
+  }
+  return best?.slug ?? null;
+}
+
+/**
  * Who a plan step actually goes to.
  *
  * The director is a planner, not a worker, and a plan that names him leaves the
@@ -320,15 +379,21 @@ export function routeSteps(
     // Only move a step off a named specialist on strong evidence: they scored
     // nothing for it and someone else scored clearly. A weak nudge is how a
     // correct assignment gets moved to the wrong person.
-    const clearlyBetter = !directorTookIt && namedScore <= 0 && bestScore >= 3;
+    const owned = topicOwner(step, specialists.map((employee) => employee.slug));
+    const clearlyBetter = !directorTookIt && owned !== null && owned !== named?.slug;
     if (!directorTookIt && !clearlyBetter) return step;
+    const target = (owned ? roster.find((employee) => employee.slug === owned) : null) ?? best;
     const was = step.employee || 'nobody';
-    const why = directorTookIt ? 'the plan named the director or nobody' : `${was} scored ${namedScore} on this work and ${best.slug} scored ${bestScore}`;
-    notes.push(`"${step.title}" was planned for ${was} and was routed to ${best.slug} (${why})`);
+    const why = directorTookIt
+      ? 'the plan named the director or nobody'
+      : owned
+        ? `the work names ${owned}'s subject`
+        : `${was} scored ${namedScore} on this work and ${best.slug} scored ${bestScore}`;
+    notes.push(`"${step.title}" was planned for ${was} and was routed to ${target.slug} (${why})`);
     return {
       ...step,
-      employee: best.slug,
-      instruction: `${step.instruction}\n\n[routed: the plan named ${was}; this step belongs to ${best.slug} (${best.role})]`,
+      employee: target.slug,
+      instruction: `${step.instruction}\n\n[routed: the plan named ${was}; this step belongs to ${target.slug} (${target.role})]`,
     };
   });
   return { steps: routed, notes };
