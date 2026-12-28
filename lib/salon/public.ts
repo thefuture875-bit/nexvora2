@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { QueryResultRow } from 'pg';
 import { getPool, many, one, withPlatform, withSalon } from './db.ts';
 import { allocate, freeSlots, requiredKinds } from './availability.ts';
 
@@ -17,7 +18,7 @@ export type PublicSalon = {
 export type PublicService = { id: string; name_ar: string; name_en: string; category: string; price: string; duration_min: number; kind: string };
 export type PublicPackage = { id: string; name_ar: string; name_en: string; price: string; services: string };
 
-async function callDefiner<T>(sql: string, values: unknown[]): Promise<T[]> {
+async function callDefiner<T extends QueryResultRow>(sql: string, values: unknown[]): Promise<T[]> {
   const client = await getPool().connect();
   try {
     await client.query('begin');
