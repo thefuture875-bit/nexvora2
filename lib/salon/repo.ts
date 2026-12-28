@@ -447,3 +447,14 @@ export async function utilisation(salonId: string, day: { start: string; end: st
     };
   });
 }
+
+/** What the salon has told clients, newest first. Queued rows still need a tap. */
+export async function recentMessages(salonId: string, limit = 30) {
+  return withSalon(salonId, (client) =>
+    many<{ id: string; to_phone: string; body: string; status: string; provider: string; error: string; created_at: string }>(
+      client,
+      'select id, to_phone, body, status, provider, error, created_at from salon.messages order by created_at desc limit $1',
+      [limit],
+    ),
+  );
+}

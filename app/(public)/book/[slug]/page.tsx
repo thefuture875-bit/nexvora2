@@ -72,7 +72,7 @@ export default async function SalonPage({ params }: { params: Promise<{ slug: st
               <div className="d">{pack.services}</div>
               <div className="row">
                 <span className="num" style={{ fontWeight: 700 }}>{formatMoney(pack.price, 'ar')}</span>
-                <Link className="btn ghost" href={`/book/${slug}/book?service=${first?.id ?? ''}&pack=${pack.id}`}>احجز</Link>
+                <Link className="btn ghost" href={`/book/${slug}/book?package=${pack.id}`}>احجز</Link>
               </div>
             </div>
           ))}

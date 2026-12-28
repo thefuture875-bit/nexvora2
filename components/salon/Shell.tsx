@@ -8,6 +8,7 @@ const ITEMS: Array<{ key: string; href: string; roles: string[] }> = [
   { key: 'dashboard', href: '/salon', roles: [...DESK, 'partner', 'reception', 'barber'] },
   { key: 'pos', href: '/salon/pos', roles: [...DESK, 'reception'] },
   { key: 'bookings', href: '/salon/bookings', roles: [...DESK, 'reception', 'barber'] },
+  { key: 'messages', href: '/salon/messages', roles: [...DESK, 'reception'] },
   { key: 'clients', href: '/salon/clients', roles: [...DESK, 'reception', 'barber'] },
   { key: 'staff', href: '/salon/staff', roles: [...DESK, 'barber'] },
   { key: 'inventory', href: '/salon/inventory', roles: DESK },
@@ -20,7 +21,7 @@ const ITEMS: Array<{ key: string; href: string; roles: string[] }> = [
 
 const ICONS: Record<string, string> = {
   dashboard: '◧', pos: '₪', bookings: '🗓', clients: '👤', staff: '✂', inventory: '📦',
-  reports: '📊', shift: '💵', settings: '⚙', salons: '🏷', resources: '🛋',
+  messages: '✉', reports: '📊', shift: '💵', settings: '⚙', salons: '🏷', resources: '🛋',
 };
 
 export default function Shell({
