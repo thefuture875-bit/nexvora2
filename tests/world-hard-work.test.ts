@@ -133,3 +133,17 @@ test('a cited link that the record does not contain is flagged, and one it does 
   assert.deepEqual(unsourcedLinks('كما ورد في https://example.org/report', record), []);
   assert.deepEqual(unsourcedLinks('كما ورد في https://made-up.example.com/x', record), ['https://made-up.example.com/x']);
 });
+
+test('arithmetic the brief asked for is not an invented figure', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'لدينا ميزانية تسويق شهرية 4,000 جنيه، وسعر الساعة للفريق 200 جنيه، ومدة المشروع 6 أسابيع.';
+  // A weekly plan that uses the given figures and one honest total.
+  const honest = 'التكلفة الأسبوعية للفريق 1,200 جنيه (200 × 6 ساعات)، والإجمالي 5,200 جنيه (4,000 + 1,200) على مدى 6 أسابيع.';
+  const missing = unsourcedFigures(honest, record);
+  assert.deepEqual(missing, [], `honest arithmetic was flagged: ${missing.join(', ')}`);
+  // A figure nobody gave and no arithmetic explains is still caught.
+  assert.deepEqual(unsourcedFigures('السعر 15,750 جنيه.', record), ['15750']);
+  // A divisor the brief never gave is caught: "4 weeks in a month" is an
+  // assumption, and it is the author's job to say so.
+  assert.deepEqual(unsourcedFigures('الميزانية الأسبوعية 1,000 جنيه (4,000 على 4 أسابيع).', record), ['4']);
+});

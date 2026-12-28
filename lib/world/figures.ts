@@ -47,12 +47,55 @@ export function figures(text: string): string[] {
 }
 
 /**
+ * Figures that are plain arithmetic on two figures the record does contain.
+ *
+ * A brief that gives a day rate and a number of days expects a total. Requiring
+ * that total to be declared would fail honest work, which is the one thing this
+ * check must not do, so a figure that is exactly a sum, difference, product or
+ * quotient of two record figures is accepted. It is a deliberate loosening: a
+ * coincidence can excuse an invented number that happens to equal one of those
+ * combinations, and that is a better failure than a gate that punishes the
+ * arithmetic the brief asked for.
+ */
+export function derivedFigures(record: string, limit = 40): Set<string> {
+  const base = [...new Set(figures(record))]
+    .map((value) => Number(value))
+    .filter((value) => Number.isFinite(value))
+    .slice(0, limit);
+  const derived = new Set<string>();
+  const add = (value: number): void => {
+    if (!Number.isFinite(value)) return;
+    const rounded = Math.round(value * 100) / 100;
+    derived.add(String(rounded));
+    if (Number.isInteger(rounded)) derived.add(String(rounded));
+  };
+  const combine = (left: readonly number[], right: readonly number[]): number[] => {
+    const next: number[] = [];
+    for (const a of left) {
+      for (const b of right) {
+        for (const value of [a + b, a - b, a * b, b === 0 ? Number.NaN : a / b]) {
+          if (!Number.isFinite(value)) continue;
+          add(value);
+          next.push(value);
+        }
+      }
+    }
+    return next;
+  };
+  // Two rounds, not one: a brief that gives a day rate and a day count expects a
+  // total, and the total is often the sum of a derived line and a given one.
+  const first = combine(base, base);
+  combine([...base, ...first.slice(0, limit * 2)], base);
+  return derived;
+}
+
+/**
  * Every figure in the deliverable that has no basis in the record and is not
  * declared in the assumptions block. Empty means the deliverable may stand.
  */
 export function unsourcedFigures(deliverable: string, record: string): string[] {
   const { body, assumptions } = splitAssumptions(deliverable);
-  const known = new Set([...figures(record), ...figures(assumptions)]);
+  const known = new Set([...figures(record), ...figures(assumptions), ...derivedFigures(record)]);
   const seen = new Set<string>();
   const missing: string[] = [];
   for (const figure of figures(body)) {
