@@ -93,7 +93,7 @@ export async function createSale(input: SaleInput): Promise<Result> {
 
     // Prices come from the database, never from the browser.
     let subtotal = 0;
-    const priced: Array<{ kind: 'service' | 'product' | 'package'; refId: string; nameAr: string; nameEn: string; price: number; qty: number; staffId: string | null }> = [];
+    const priced: Array<{ kind: 'service' | 'product' | 'package'; refId: string; nameAr: string; nameEn: string; price: number; qty: number; staffId: string | null; revenue?: string }> = [];
     for (const item of input.items) {
       if (item.kind === 'service') {
         const service = await one<{ name_ar: string; name_en: string; price: string }>(client, 'select name_ar, name_en, price from salon.services where id = $1', [item.refId]);
@@ -108,11 +108,11 @@ export async function createSale(input: SaleInput): Promise<Result> {
         subtotal += price * Math.max(1, item.qty);
         priced.push({ kind: 'package', refId: item.refId, nameAr: pack.name_ar, nameEn: pack.name_en, price, qty: Math.max(1, item.qty), staffId: item.staffId ?? null });
       } else {
-        const product = await one<{ name_ar: string; name_en: string; price: string; qty: number }>(client, 'select name_ar, name_en, price, qty from salon.products where id = $1', [item.refId]);
+        const product = await one<{ name_ar: string; name_en: string; price: string; qty: number; category: string }>(client, 'select name_ar, name_en, price, qty, category from salon.products where id = $1', [item.refId]);
         if (!product) continue;
         const price = Number(product.price);
         subtotal += price * Math.max(1, item.qty);
-        priced.push({ kind: 'product', refId: item.refId, nameAr: product.name_ar, nameEn: product.name_en, price, qty: Math.max(1, item.qty), staffId: null });
+        priced.push({ kind: 'product', refId: item.refId, nameAr: product.name_ar, nameEn: product.name_en, price, qty: Math.max(1, item.qty), staffId: null, revenue: product.category === 'cafe' ? 'cafe' : 'retail' });
       }
     }
     if (!priced.length) return { ok: false, error: 'invoiceEmpty' };
@@ -187,7 +187,7 @@ export async function createSale(input: SaleInput): Promise<Result> {
       }
       await client.query(
         'update salon.invoice_items set revenue_category = $2 where invoice_id = $1 and ref_id = $3',
-        [invoice.id, item.kind === 'product' ? 'retail' : 'treatment', item.refId],
+        [invoice.id, item.revenue ?? 'treatment', item.refId],
       );
     }
     return { ok: true, invoiceId: invoice.id, number, total: String(total) };

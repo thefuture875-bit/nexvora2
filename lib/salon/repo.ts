@@ -308,7 +308,128 @@ export async function report(salonId: string, from: string, to: string, staffId 
         group by payment_method order by total desc`,
       [from, to],
     ));
-    return { totals, byBarber, byService, byPayment };
+    const byRevenue = await many<{ category: string; total: string; count: number }>(
+      client,
+      `select it.revenue_category as category, coalesce(sum(it.line_total), 0) as total, sum(it.qty)::int as count
+         from salon.invoice_items it join salon.invoices i on i.id = it.invoice_id
+        where i.created_at >= $1::timestamptz and i.created_at < $2::timestamptz and i.status <> 'void'
+        group by it.revenue_category order by total desc`,
+      [from, to],
+    );
+    return { totals, byBarber, byService, byPayment, byRevenue };
+  });
+}
+
+export type Tenant = {
+  id: string; slug: string; name: string; phone: string; subscription_state: string;
+  subscription_price: string; subscription_renews_on: string | null; created_at: string; staff_count: number;
+};
+
+/** The platform's salon list. It reads the registry and counts, never a salon's books. */
+export async function listTenants(): Promise<Tenant[]> {
+  return withPlatform(async (client) =>
+    many<Tenant>(
+      client,
+      `select s.id, s.slug, s.name, s.phone, s.subscription_state, s.subscription_price, s.subscription_renews_on, s.created_at,
+              salon.platform_tenant_staff(s.id) as staff_count
+         from salon.salons s order by s.created_at`,
+      [],
+    ),
+  );
+}
+
+export async function tenantClientCount(salonId: string): Promise<number> {
+  return withPlatform(async (client) => {
+    const row = await one<{ n: number }>(client, 'select salon.platform_tenant_count($1) as n', [salonId]);
+    return row?.n ?? 0;
+  });
+}
+
+export type Resource = { id: string; kind: string; name: string; staff_id: string | null; active: boolean; color: string };
+export type ResourceBooking = Booking & { resources: Array<{ id: string; kind: string; name: string; color: string }> };
+export type Package = { id: string; name_ar: string; name_en: string; price: string; services: string };
+
+export async function listResources(salonId: string): Promise<Resource[]> {
+  return withSalon(salonId, (client) =>
+    many<Resource>(client, 'select id, kind, name, staff_id, active, color from salon.resources where active order by kind, sort_order, name', []),
+  );
+}
+
+export async function listPackages(salonId: string): Promise<Package[]> {
+  return withSalon(salonId, (client) =>
+    many<Package>(
+      client,
+      `select p.id, p.name_ar, p.name_en, p.price,
+              coalesce((select string_agg(s.name_ar, ' + ') from salon.package_items pi join salon.services s on s.id = pi.service_id where pi.package_id = p.id), '') as services
+         from salon.packages p where p.active order by p.sort_order`,
+      [],
+    ),
+  );
+}
+
+/** The day, with the resources each booking holds, so a room cannot be double-booked unseen. */
+export async function dayBoard(salonId: string, start: string, end: string): Promise<ResourceBooking[]> {
+  return withSalon(salonId, async (client) => {
+    const bookings = await many<Booking>(
+      client,
+      `select b.id, b.starts_at, b.ends_at, b.status, b.price, b.notes, b.client_id, b.staff_id, b.service_id,
+              c.name as client_name, c.phone as client_phone, coalesce(st.name, '') as staff_name,
+              s.name_ar as service_ar, s.name_en as service_en
+         from salon.bookings b
+         join salon.clients c on c.id = b.client_id
+         join salon.services s on s.id = b.service_id
+         left join salon.staff st on st.id = b.staff_id
+        where b.starts_at >= $1::timestamptz and b.starts_at < $2::timestamptz
+        order by b.starts_at`,
+      [start, end],
+    );
+    const links = await many<{ booking_id: string; id: string; kind: string; name: string; color: string }>(
+      client,
+      `select br.booking_id, r.id, r.kind, r.name, r.color
+         from salon.booking_resources br join salon.resources r on r.id = br.resource_id`,
+      [],
+    );
+    return bookings.map((booking) => ({ ...booking, resources: links.filter((link) => link.booking_id === booking.id) }));
+  });
+}
+
+/**
+ * Utilisation for one day: booked minutes over the minutes the salon was open.
+ * The open window comes from the branch's own hours, so a six-hour Sunday does
+ * not read like a twelve-hour Thursday.
+ */
+export async function utilisation(salonId: string, day: { start: string; end: string }) {
+  return withSalon(salonId, async (client) => {
+    const branch = await one<{ open_time: string; close_time: string }>(
+      client,
+      'select open_time::text, close_time::text from salon.branches where salon_id = $1 order by is_default desc limit 1',
+      [salonId],
+    );
+    const minutes = (value: string): number => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+    const openMinutes = branch ? Math.max(1, minutes(branch.close_time) - minutes(branch.open_time)) : 720;
+    const rows = await many<{ id: string; kind: string; name: string; minutes: string; bookings: number }>(
+      client,
+      `select r.id, r.kind, r.name,
+              coalesce(sum(extract(epoch from (b.ends_at - b.starts_at)) / 60), 0) as minutes,
+              count(b.id)::int as bookings
+         from salon.resources r
+         left join salon.booking_resources br on br.resource_id = r.id
+         left join salon.bookings b on b.id = br.booking_id
+              and b.starts_at >= $1::timestamptz and b.starts_at < $2::timestamptz
+              and b.status not in ('canceled', 'canceled_after_start', 'no_show')
+        where r.active
+        group by r.id, r.kind, r.name
+        order by r.kind, r.name`,
+      [day.start, day.end],
+    );
+    return {
+      openMinutes,
+      window: branch ? { from: branch.open_time.slice(0, 5), to: branch.close_time.slice(0, 5) } : { from: '10:00', to: '22:00' },
+      rows: rows.map((row) => ({
+        ...row,
+        percent: Math.min(100, Math.round((Number(row.minutes) / openMinutes) * 100)),
+      })),
+    };
   });
 }
 

@@ -56,14 +56,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <div className="panel kpi"><div className="label">{t(lang, 'servicesDone')}</div><div className="value"><span className="num">{data.totals?.services ?? 0}</span></div></div>
           </div>
           <div className="grid g3">
-            {[{ title: t(lang, 'byBarber'), rows: data.byBarber }, { title: t(lang, 'byService'), rows: data.byService }, { title: t(lang, 'byPayment'), rows: data.byPayment }].map((block) => (
+            {[{ title: t(lang, 'byRevenue'), rows: data.byRevenue }, { title: t(lang, 'byBarber'), rows: data.byBarber }, { title: t(lang, 'byService'), rows: data.byService }, { title: t(lang, 'byPayment'), rows: data.byPayment }].map((block) => (
               <section className="panel" key={block.title}>
                 <div className="panel-head"><h2>{block.title}</h2></div>
                 <div className="panel-body" style={{ padding: 0 }}>
                   <table className="tbl">
                     <tbody>
                       {block.rows.map((row, index) => (
-                        <tr key={index}><td>{'name' in row ? row.name : row.method}</td><td><span className="num">{row.count}</span></td><td style={{ textAlign: 'end' }}>{money(row.total)}</td></tr>
+                        <tr key={index}><td>{'name' in row ? row.name : 'method' in row ? row.method : t(lang, `rev_${(row as { category: string }).category}`)}</td><td><span className="num">{row.count}</span></td><td style={{ textAlign: 'end' }}>{money(row.total)}</td></tr>
                       ))}
                     </tbody>
                   </table>
