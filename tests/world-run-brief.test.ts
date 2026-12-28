@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseReviewer, runBrief } from '../lib/world/run-brief.ts';
+import { chooseReviewer, mechanicalCover, runBrief, statusLabel } from '../lib/world/run-brief.ts';
 import { MemoryWorldRepository } from '../lib/world/repository-memory.ts';
 import { SEED_EMPLOYEES } from '../lib/world/seed.ts';
 import type { Employee } from '../lib/world/types.ts';
@@ -241,4 +241,48 @@ test('a section a later step rewrote is published once, not twice', async () => 
   assert.ok(published.includes('يتحرر الموعد بعد المدة النظامية'), 'the fuller edge cases are published');
   assert.ok(!published.includes('زبون بدون حجز: تذكرة فورية.'), 'the earlier sketch of the same section is not published');
   assert.equal(published.split('الحالات الحدية').length - 1, 1, 'the section appears once');
+});
+
+test('the opening lines before a heading are a section too, and are not published twice', async () => {
+  const repository = new MemoryWorldRepository(SEED_EMPLOYEES);
+  const run = await repository.createRun({ title: 'Scope it', brief: 'Write the scope.' });
+  const plan = JSON.stringify({
+    goal: 'A scope',
+    steps: [
+      { employee: 'cfo', title: 'One', instruction: 'One.', acceptance: 'One.' },
+      { employee: 'coo', title: 'Two', instruction: 'Two.', acceptance: 'Two.' },
+    ],
+  });
+  const first = 'نطاق الرقم: عرض سعر مقطوع لصالون.\n\n### الخلاصة\n- جدول الأسعار كامل هنا.';
+  const second = 'نطاق الرقم: عرض سعر مقطوع ومستمر لصالون.\n\n### الخلاصة\n- جدول الأسعار كامل هنا وفي تفصيل أوضح.';
+  const { fetch } = scriptedFetch([
+    () => answer(plan),
+    () => answer(first),
+    () => answer('{"verdict": "pass"}'),
+    () => answer(second),
+    () => answer('{"verdict": "pass"}'),
+    () => answer('Both checked.'),
+  ]);
+  const outcome = await runBrief(run.id, { repository, fetch, env: ENV });
+  const published = outcome.run?.output ?? '';
+  assert.equal(published.split('نطاق الرقم').length - 1, 1, 'the opening line is published once');
+  assert.ok(published.includes('وفي تفصيل أوضح'), 'and it is the later one that survives');
+});
+
+test('a step that passed with assumptions is not described as one that failed', () => {
+  const ar = { passed: 'أُجيز بالمراجعة', unverified: 'أُجيز مع افتراضات معلنة تحتاج تأكيدًا', failed: 'لم يُنجز', skipped: 'لم يُنفَّذ' } as const;
+  assert.equal(statusLabel('passed', 'ar'), ar.passed);
+  assert.equal(statusLabel('unverified', 'ar'), ar.unverified);
+  assert.equal(statusLabel('failed', 'ar'), ar.failed);
+  const cover = mechanicalCover(
+    [
+      { step: { employee: 'cfo', title: 'A', instruction: '', acceptance: '' }, employeeSlug: 'cfo', status: 'unverified', output: 'x', note: 'pass · 2 assumptions flagged', costUsd: 0 },
+      { step: { employee: 'cfo', title: 'B', instruction: '', acceptance: '' }, employeeSlug: 'cfo', status: 'failed', output: null, note: 'gemini returned 429', costUsd: 0 },
+    ],
+    'ar',
+    null,
+  );
+  assert.ok(cover.includes('أُجيز مع افتراضات معلنة تحتاج تأكيدًا'), 'the assumption case says so');
+  assert.ok(cover.includes('لم يُنجز'), 'the failure case says so');
+  assert.ok(!/A \(cfo\): لم يُنجز/.test(cover), 'the step that passed is not called a failure');
 });

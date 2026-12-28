@@ -163,7 +163,7 @@ export const REPORT_CONTRACT: Record<Language, string> = {
 Rules:
 - Your note is at most eight short lines, and it goes above the work.
 - Report only what actually happened in this run. The record you are given is the truth: if a step failed or was never checked, say so. Never claim a colleague did work that is not in the record.
-- Say which steps passed review, which are unverified and why, and what remains undone.
+- Say which steps passed review, which passed only with an assumption still open, and which failed or never ran. Those are three different states and the owner must be able to tell them apart: work that passed with a declared assumption did not fail review, and saying it did is a lie about the work.
 - Then the questions that need the owner's decision, phrased so he can answer each in a line: a number, a name, a date, or a yes or a no. An open question ("what is the budget") must not be tagged yes/no; only a question that really is a choice gets that shape. Write "nothing" if nothing does.
 - Do not introduce a single figure, name, date or claim that is not in the record or in the work below. A number you need is already there: point at it, do not retype it, and never derive a new one. The work carries its own "Assumptions that need confirming" block; do not write a second one.
 - Same language as the brief. No preamble, no thanks, no offer of further help, no description of what the work says.`,
@@ -173,7 +173,7 @@ Rules:
 القواعد:
 - مقدمتك ثمانية أسطر قصيرة على الأكثر، وتأتي فوق العمل.
 - اذكر فقط ما حدث فعلًا في هذا التشغيل. السجل المعطى لك هو الحقيقة: إن فشلت خطوة أو لم تُفحص فقل ذلك. لا تدّعِ أن زميلًا أنجز عملًا غير موجود في السجل.
-- قل أي الخطوات أجازها المراجع، وأيها غير مُتحقَّق منه ولماذا، وما بقي غير منفَّذ.
+- قل أي الخطوات أجازها المراجع، وأيها أُجيز مع افتراض معلن لم يُحسم، وأيها فشل أو لم يُنفَّذ. هذه ثلاث حالات مختلفة يجب أن يفرّق بينها المالك: العمل الذي أُجيز مع افتراض معلن لم يفشل في المراجعة، ووصفه بالفشل كذب عن العمل.
 - ثم الأسئلة التي تحتاج قرار المالك، مصاغة بحيث يجيب عن كل سؤال في سطر: رقم، أو اسم، أو تاريخ، أو نعم/لا. السؤال المفتوح ("ما الميزانية") لا يُوسم بنعم/لا؛ الوسم لمن هو اختيار فعلًا. واكتب "لا شيء" إن لم يوجد.
 - لا تُدخل رقمًا ولا اسمًا ولا تاريخًا ولا ادعاءً غير موجود في السجل أو في العمل أدناه. الرقم الذي تحتاجه موجود هناك: أشِر إليه ولا تعده كتابةً، ولا تشتق رقمًا جديدًا. العمل يحمل كتلة "افتراضات تحتاج تأكيد" الخاصة به؛ لا تكتب كتلة ثانية.
 - بلغة الموجز نفسها. بلا مقدمة، بلا شكر، بلا عرض مساعدة إضافية، بلا وصف لما يقوله العمل.`,

@@ -371,6 +371,14 @@ function sectionsOf(text: string): Section[] {
     current.text += `${line}\n`;
   }
   flush();
+  // The opening lines before the first heading are a section as well, keyed by
+  // how they open, so two steps that each begin with the same "the figure: ..."
+  // line do not publish it twice.
+  const opening = sections[0];
+  if (opening && !opening.key) {
+    const firstLine = opening.text.split('\n').find((line) => line.trim().length > 0) ?? '';
+    opening.key = headingKey(firstLine);
+  }
   return sections;
 }
 
@@ -386,7 +394,7 @@ function coverPrompt(input: {
 }): string {
   const flagged = input.flagged.length ? input.flagged.map((line) => `- ${line}`).join('\n') : 'none';
   const record = input.steps
-    .map((entry, index) => `${index + 1}. ${entry.step.title} — ${entry.employeeSlug} — ${entry.status}${entry.note ? ` (${entry.note})` : ''}`)
+    .map((entry, index) => `${index + 1}. ${entry.step.title} — ${entry.employeeSlug} — ${statusLabel(entry.status, input.language)}${entry.note ? ` (${entry.note})` : ''}`)
     .join('\n');
   const reasons = input.reasons.length ? input.reasons.map((line) => `- ${line}`).join('\n') : 'none';
   if (input.language === 'ar') {
@@ -433,11 +441,26 @@ ${trim(input.deliverable, 6000)}
 Write the cover of the report now: at most eight short lines, and no figure that is not in the work above.`;
 }
 
+/**
+ * What a step's state is called in front of the owner. Three different things,
+ * named differently: work that passed and rests on nothing unstated, work that
+ * passed and rests on a declared assumption, and work that failed or was never
+ * checked. Collapsing the middle case into the last one tells the owner his
+ * document failed review when it did not.
+ */
+export function statusLabel(status: StepStatus, language: 'ar' | 'en'): string {
+  const labels = {
+    ar: { passed: 'أُجيز بالمراجعة', unverified: 'أُجيز مع افتراضات معلنة تحتاج تأكيدًا', failed: 'لم يُنجز', skipped: 'لم يُنفَّذ' },
+    en: { passed: 'passed review', unverified: 'passed review with declared assumptions still open', failed: 'did not run', skipped: 'never ran' },
+  } as const;
+  return labels[language][status];
+}
+
 /** The cover when the director cannot write one: the record, in the same shape. */
 export function mechanicalCover(steps: readonly StepOutcome[], language: 'ar' | 'en', stopped: string | null, flagged: readonly string[] = []): string {
   const lines: string[] = [];
   for (const entry of steps) {
-    lines.push(language === 'ar' ? `- ${entry.step.title} (${entry.employeeSlug}): ${entry.status}` : `- ${entry.step.title} (${entry.employeeSlug}): ${entry.status}`);
+    lines.push(`- ${entry.step.title} (${entry.employeeSlug}): ${statusLabel(entry.status, language)}`);
     if (entry.note) lines.push(language === 'ar' ? `  ملاحظة: ${entry.note}` : `  note: ${entry.note}`);
   }
   if (stopped) lines.push(language === 'ar' ? `توقف التشغيل: ${stopped}` : `The run stopped: ${stopped}`);
