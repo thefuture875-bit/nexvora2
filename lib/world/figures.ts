@@ -80,8 +80,9 @@ const wordsAsFigures = (text: string): string[] => {
 /** The figures in a piece of text, normalized: commas removed, Arabic digits read as Latin. */
 export function figures(text: string): string[] {
   const cleaned = toLatin(text)
-    // A list or section marker is a label, not a quantity.
-    .replace(/^[ \t]*\(?\d{1,2}[.)\-][ \t]/gm, ' ')
+    // A list or section marker is a label, not a quantity, including when the
+    // line opens with markdown furniture: "#### 1. Screen" is a heading.
+    .replace(/^[ \t]*(?:[#>*_\-]+[ \t]+)*\(?\d{1,2}[.)\-][ \t]/gm, ' ')
     // A cell or a line that holds nothing but a number is structure, not a figure:
     // a numbered table row, a step marker, an index column.
     .replace(/\|[ \t]*\d{1,2}[ \t]*(?=\|)/g, '| ')
@@ -91,7 +92,7 @@ export function figures(text: string): string[] {
     // A chain of them is the same label: "phase 2 and 3" names two rows, and
     // leaving the 3 behind failed a scope document over a heading.
     .replace(
-      /(?:الأسبوع|الاسبوع|الشهر|اليوم|المرحلة|البند|الخطوة|السيناريو|الشاشة|شاشة|الصفحة|صفحة|القسم|قسم|أسبوع|شهر|يوم|week|month|day|phase|step|item|scenario|tier|part|section|screen|page)\s+\d{1,2}\b(?:\s*(?:and|or|&|و|أو|,|،|\/|-)\s*\d{1,2}\b)*/giu,
+      /(?:الأسبوع|الاسبوع|الشهر|اليوم|المرحلة|البند|الخطوة|السيناريو|الشاشة|شاشة|الصفحة|صفحة|القسم|قسم|خطوة|خطوات|أسبوع|شهر|يوم|week|month|day|phase|step|item|scenario|tier|part|section|screen|page)\s+\d{1,2}\b(?:\s*(?:and|or|&|و|أو|,|،|\/|-)\s*\d{1,2}\b)*/giu,
       ' ',
     )
     // Digits glued to letters are a name or a version, not a quantity.

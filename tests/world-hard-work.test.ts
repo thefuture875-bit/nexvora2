@@ -209,3 +209,9 @@ test('a price is still a price: the exemption does not swallow a real figure', (
   const record = 'نطاق المرحلة الأولى.';
   assert.deepEqual(unsourcedFigures('المرحلة 2: 15,000 جنيه.', record), ['15000']);
 });
+
+test('markdown furniture before a list marker is still a marker', () => {
+  const record = 'نطاق المرحلة الأولى.';
+  const doc = '#### 1. شاشة تسجيل الدخول\n#### 2. شاشة المواعيد\n- خطوة 1: يفتح الكاشير الشاشة.\n- خطوة 2: يختار الخدمة.';
+  assert.deepEqual(unsourcedFigures(doc, record), []);
+});
