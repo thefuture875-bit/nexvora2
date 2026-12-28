@@ -15,3 +15,7 @@ export { databaseUrlFromEnv, createRepositoryFromEnv } from './env.ts';
 export * from './ai/index.ts';
 export { runTask } from './run-task.ts';
 export type { RunTaskDeps, RunTaskOutcome } from './run-task.ts';
+export { runBrief, chooseReviewer, mechanicalReport, DEFAULT_MAX_STEPS, DEFAULT_MAX_REVISIONS, DEFAULT_MAX_RUN_COST_USD, DEFAULT_MAX_RUN_MS } from './run-brief.ts';
+export type { RunBriefDeps, RunBriefOutcome, StepOutcome, StepStatus } from './run-brief.ts';
+export * from './hard-work.ts';
+export { priorWork, priorRuns, todayLine } from './memory.ts';

@@ -1,0 +1,669 @@
+import { callModel, type GatewayDeps } from './ai/gateway.ts';
+import { WorldError } from './errors.ts';
+import {
+  CONSULT_CONTRACT,
+  DEFAULT_ACCEPTANCE,
+  PLAN_CONTRACT,
+  REPORT_CONTRACT,
+  REVIEW_CONTRACT,
+  WORK_CONTRACT,
+  extractAsk,
+  parsePlan,
+  parseReview,
+  reviewSummary,
+  withStepCap,
+  type Review,
+} from './hard-work.ts';
+import { priorRuns, priorWork, todayLine } from './memory.ts';
+import type { Employee, PlanStep, Run, RunPlan, Task, Verdict } from './types.ts';
+
+/**
+ * One owner brief, run to a checked answer.
+ *
+ * The shape of a run, in order:
+ *
+ *   1. the director reads the brief and writes a plan: who does what, and what
+ *      "done" means for each step;
+ *   2. each step is executed by the employee the plan named, with the owner's
+ *      brief, the plan and the earlier steps' results in front of them, and
+ *      their own recent work for consistency;
+ *   3. someone who is not the author reads the step against its acceptance
+ *      criterion and returns pass or fail with reasons;
+ *   4. a fail re-runs the step with the reasons attached, once;
+ *   5. the director writes the report the owner reads, from the record of what
+ *      actually happened, including what was never checked.
+ *
+ * Every call is a row in `world_tasks`, so the office, the console and the
+ * spend record see the work as it happens. Nothing here decides money: the
+ * gateway refuses a call once an employee's month is spent, and a step that
+ * cannot run is reported as failed rather than quietly skipped.
+ */
+
+export const DEFAULT_MAX_STEPS = 4;
+export const DEFAULT_MAX_REVISIONS = 1;
+/** A run stops spending here even if the plan wanted more. */
+export const DEFAULT_MAX_RUN_COST_USD = 0.3;
+/** Leaves room inside a 300s function for the report after the last step. */
+export const DEFAULT_MAX_RUN_MS = 210_000;
+
+export type RunBriefDeps = GatewayDeps & {
+  maxSteps?: number;
+  maxRevisions?: number;
+  maxRunCostUsd?: number;
+  maxRunMs?: number;
+  /** Who the run is for; only used in the report's closing line. */
+  ownerName?: string;
+};
+
+export type StepStatus = 'passed' | 'unverified' | 'failed' | 'skipped';
+
+export type StepOutcome = {
+  step: PlanStep;
+  employeeSlug: string;
+  status: StepStatus;
+  /** The answer that survived review, or the best draft when nothing passed. */
+  output: string | null;
+  /** Why it ended as it did: the reviewer's verdict, the failure, or the limit reached. */
+  note: string | null;
+  costUsd: number;
+};
+
+export type RunBriefOutcome = {
+  ran: boolean;
+  reason: 'claim_lost' | null;
+  run: Run | null;
+  steps: StepOutcome[];
+};
+
+function messageOf(error: unknown): string {
+  if (error instanceof WorldError) return error.message;
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+const trim = (value: string, max: number): string => {
+  const clean = value.replace(/\s+/g, ' ').trim();
+  return clean.length <= max ? clean : `${clean.slice(0, max)}…`;
+};
+
+/**
+ * Who checks whose work. The director checks the specialists; when the director
+ * is the author, operations checks him, then technology. Never the author.
+ */
+export function chooseReviewer(employees: readonly Employee[], author: Pick<Employee, 'id'>, director: Pick<Employee, 'id'>): Employee | null {
+  const order = ['ceo', 'coo', 'cto', 'cro'];
+  for (const slug of order) {
+    const found = employees.find((employee) => employee.slug === slug && employee.id !== author.id);
+    if (found) return found;
+  }
+  const directorRow = employees.find((employee) => employee.id === director.id && employee.id !== author.id);
+  if (directorRow) return directorRow;
+  return employees.find((employee) => employee.id !== author.id) ?? null;
+}
+
+function rosterLine(employees: readonly Employee[]): string {
+  return employees.map((employee) => `${employee.slug} — ${employee.name} (${employee.nameAr}) — ${employee.role}`).join('\n');
+}
+
+function workPrompt(input: {
+  run: Run;
+  step: PlanStep;
+  plan: RunPlan;
+  previous: readonly StepOutcome[];
+  memory: string;
+  roster: string;
+  today: string;
+  language: 'ar' | 'en';
+}): string {
+  const previous = input.previous.length
+    ? input.previous
+        .map((entry) => `- ${entry.step.title} (${entry.employeeSlug}, ${entry.status}): ${trim(entry.output ?? entry.note ?? 'nothing', 700)}`)
+        .join('\n')
+    : 'nothing yet — you are the first step.';
+  if (input.language === 'ar') {
+    return `موجز المالك بكلماته:
+"""
+${input.run.brief}
+"""
+
+هدف هذا التشغيل: ${input.plan.goal}
+
+خطوتك: ${input.step.title}
+التعليمات:
+${input.step.instruction}
+
+معيار الإنجاز:
+${input.step.acceptance}
+
+ما أنُجز حتى الآن في هذا التشغيل:
+${previous}
+
+آخر أعمالك المكتملة (للاتساق، ولا تعده):
+${input.memory || 'لا شيء بعد.'}
+
+الفريق (slug — الاسم — الدور)، للسؤال فقط:
+${input.roster}
+
+اليوم: ${input.today}. المالك شخص واحد في القاهرة يكتب بالعربية والإنجليزية.
+
+نفّذ خطوتك الآن.`;
+  }
+  return `The owner's brief, in his words:
+"""
+${input.run.brief}
+"""
+
+The goal of this run: ${input.plan.goal}
+
+Your step: ${input.step.title}
+Instruction:
+${input.step.instruction}
+
+Acceptance criterion:
+${input.step.acceptance}
+
+What has been produced so far in this run:
+${previous}
+
+Your own recent finished work, for consistency (do not redo it):
+${input.memory || 'nothing yet.'}
+
+The roster (slug — name — role), for asking one colleague only:
+${input.roster}
+
+Today is ${input.today}. The owner is one person in Cairo who writes in Arabic and English.
+
+Do your step now.`;
+}
+
+function reviewPrompt(input: {
+  run: Run;
+  step: PlanStep;
+  author: Employee;
+  answer: string;
+  language: 'ar' | 'en';
+}): string {
+  if (input.language === 'ar') {
+    return `موجز المالك:
+"""
+${input.run.brief}
+"""
+
+الخطوة: ${input.step.title}
+التعليمات:
+${input.step.instruction}
+
+معيار الإنجاز:
+${input.step.acceptance}
+
+العمل المقدَّم من ${input.author.nameAr} (${input.author.slug}):
+"""
+${input.answer}
+"""
+
+افحصه مقابل معيار الإنجاز وأعد الحكم في صيغة JSON.`;
+  }
+  return `The owner's brief:
+"""
+${input.run.brief}
+"""
+
+The step: ${input.step.title}
+Instruction:
+${input.step.instruction}
+
+Acceptance criterion:
+${input.step.acceptance}
+
+The work submitted by ${input.author.name} (${input.author.slug}):
+"""
+${input.answer}
+"""
+
+Check it against the acceptance criterion and return the verdict as JSON.`;
+}
+
+function revisionPrompt(input: {
+  run: Run;
+  step: PlanStep;
+  previous: string;
+  review: Review;
+  language: 'ar' | 'en';
+}): string {
+  const problems = input.review.problems.length ? input.review.problems.map((line) => `- ${line}`).join('\n') : '- (لم يسمِّ المراجع مشكلة محددة)';
+  const fixes = input.review.mustFix.length ? input.review.mustFix.map((line) => `- ${line}`).join('\n') : '- (لم يطلب المراجع تغييرًا محددًا)';
+  if (input.language === 'ar') {
+    return `راجع شخص آخر إجابتك السابقة على هذه الخطوة ولم تُجز.
+
+موجز المالك:
+"""
+${input.run.brief}
+"""
+
+الخطوة: ${input.step.title}
+التعليمات:
+${input.step.instruction}
+معيار الإنجاز:
+${input.step.acceptance}
+
+إجابتك السابقة:
+"""
+${input.previous}
+"""
+
+ما وجده المراجع:
+${problems}
+
+ما يجب إصلاحه:
+${fixes}
+
+أعد كتابة المُخرَج بحيث يستوفي المعيار. أبقِ ما كان صحيحًا، وأصلح ما ذُكر بالتحديد، ولا تُضف شرحًا عن نفسك.`;
+  }
+  return `Someone else reviewed your previous answer to this step and did not pass it.
+
+The owner's brief:
+"""
+${input.run.brief}
+"""
+
+The step: ${input.step.title}
+Instruction:
+${input.step.instruction}
+Acceptance criterion:
+${input.step.acceptance}
+
+Your previous answer:
+"""
+${input.previous}
+"""
+
+What the reviewer found:
+${problems}
+
+What must be fixed:
+${fixes}
+
+Rewrite the deliverable so that it meets the criterion. Keep what was right, fix exactly what was named, and do not add commentary about yourself.`;
+}
+
+function consultPrompt(input: { run: Run; step: PlanStep; asker: Employee; question: string; language: 'ar' | 'en' }): string {
+  if (input.language === 'ar') {
+    return `${input.asker.nameAr} (${input.asker.slug}) يعمل على: ${input.step.title}
+موجز المالك: ${trim(input.run.brief, 600)}
+تعليمات الخطوة: ${trim(input.step.instruction, 600)}
+
+سؤاله إليك: ${input.question}`;
+  }
+  return `${input.asker.name} (${input.asker.slug}) is working on: ${input.step.title}
+The owner's brief: ${trim(input.run.brief, 600)}
+The step instruction: ${trim(input.step.instruction, 600)}
+
+Their question for you: ${input.question}`;
+}
+
+function reportPrompt(input: { run: Run; plan: RunPlan; steps: readonly StepOutcome[]; language: 'ar' | 'en'; stopped: string | null }): string {
+  const record = input.steps
+    .map(
+      (entry, index) =>
+        `${index + 1}. ${entry.step.title} — ${entry.employeeSlug} — ${entry.status}${entry.note ? ` (${entry.note})` : ''}\n${trim(entry.output ?? '(no output)', 1200)}`,
+    )
+    .join('\n\n');
+  if (input.language === 'ar') {
+    return `موجز المالك:
+"""
+${input.run.brief}
+"""
+
+هدف التشغيل: ${input.plan.goal} (مصدر الخطة: ${input.plan.source === 'model' ? 'خطة المدير' : 'خطوة واحدة بديلة، لأن خطة المدير لم تُقرأ'})
+${input.stopped ? `\nتوقف التشغيل قبل اكتماله: ${input.stopped}\n` : ''}
+سجل التشغيل:
+${record || 'لا خطوات.'}
+
+اكتب التقرير للمالك الآن.`;
+  }
+  return `The owner's brief:
+"""
+${input.run.brief}
+"""
+
+The goal of this run: ${input.plan.goal} (plan source: ${input.plan.source === 'model' ? 'the director wrote it' : 'a single fallback step, because the director\'s plan could not be read'})
+${input.stopped ? `\nThe run stopped before finishing: ${input.stopped}\n` : ''}
+The record of this run:
+${record || 'no steps.'}
+
+Write the owner's report now.`;
+}
+
+/** A report assembled from the record when the director cannot write one. Never silent, never invented. */
+export function mechanicalReport(run: Run, plan: RunPlan, steps: readonly StepOutcome[], stopped: string | null): string {
+  const arabic = /\p{Script=Arabic}/u.test(run.brief);
+  const lines: string[] = [];
+  const head = arabic ? `تقرير التشغيل: ${run.title}` : `Run report: ${run.title}`;
+  lines.push(head, '');
+  lines.push(arabic ? `الهدف: ${plan.goal}` : `Goal: ${plan.goal}`);
+  if (stopped) lines.push(arabic ? `توقف التشغيل: ${stopped}` : `The run stopped: ${stopped}`);
+  lines.push('');
+  for (const entry of steps) {
+    lines.push(arabic ? `— ${entry.step.title} (${entry.employeeSlug}): ${entry.status}` : `— ${entry.step.title} (${entry.employeeSlug}): ${entry.status}`);
+    if (entry.output) lines.push(trim(entry.output, 1500));
+    if (entry.note) lines.push(arabic ? `  ملاحظة: ${entry.note}` : `  note: ${entry.note}`);
+    lines.push('');
+  }
+  lines.push(
+    arabic
+      ? 'هذا التقرير جُمِع من سجل التشغيل مباشرة، لأن كتابة التقرير لم تكتمل. كل ما فوق موجود في السجل، وما ليس فوق لم يحدث.'
+      : 'This report was assembled from the run record itself, because the written report did not complete. Everything above is in the record; anything not above did not happen.',
+  );
+  return lines.join('\n');
+}
+
+type CallResult = { task: Task; text: string; costUsd: number; tokensIn: number; tokensOut: number; model: string; degraded: boolean };
+
+export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBriefOutcome> {
+  const repository = deps.repository;
+  const now = deps.now ?? (() => new Date());
+  const claimed = await repository.claimRun(runId);
+  if (!claimed) return { ran: false, reason: 'claim_lost', run: await repository.getRun(runId), steps: [] };
+
+  const maxSteps = Math.max(1, deps.maxSteps ?? DEFAULT_MAX_STEPS);
+  const maxRevisions = Math.max(0, deps.maxRevisions ?? DEFAULT_MAX_REVISIONS);
+  const maxCost = deps.maxRunCostUsd ?? DEFAULT_MAX_RUN_COST_USD;
+  const maxMs = deps.maxRunMs ?? DEFAULT_MAX_RUN_MS;
+  const startedAt = now().getTime();
+  const steps: StepOutcome[] = [];
+  let spent = 0;
+
+  const outOfRoom = (): string | null => {
+    if (now().getTime() - startedAt >= maxMs) return 'the run reached its time limit';
+    if (spent >= maxCost) return 'the run reached its cost limit';
+    return null;
+  };
+
+  const call = async (input: {
+    employee: Employee;
+    kind: Task['kind'];
+    title: string;
+    system: string;
+    user: string;
+    acceptance: string | null;
+    round?: number;
+  }): Promise<CallResult> => {
+    const task = await repository.createTask({
+      employeeId: input.employee.id,
+      title: input.title,
+      brief: input.user,
+      runId: claimed.id,
+      kind: input.kind,
+      acceptance: input.acceptance,
+      round: input.round ?? 1,
+    });
+    const claimedTask = await repository.claimTask(task.id);
+    if (!claimedTask) throw new WorldError(`task ${task.id} was already claimed`);
+    try {
+      const outcome = await callModel(
+        {
+          employee: input.employee,
+          task: claimedTask,
+          request: {
+            system: input.system,
+            messages: [{ role: 'user', text: input.user }],
+            temperature: input.employee.temperature,
+            maxOutputTokens: input.employee.maxOutputTokens,
+          },
+        },
+        deps,
+      );
+      const done = await repository.completeTask(task.id, {
+        output: outcome.text,
+        tokensIn: outcome.usage.tokensIn,
+        tokensOut: outcome.usage.tokensOut,
+        costUsd: outcome.totalCostUsd,
+      });
+      spent += outcome.totalCostUsd;
+      await repository.addRunCost(claimed.id, {
+        costUsd: outcome.totalCostUsd,
+        tokensIn: outcome.usage.tokensIn,
+        tokensOut: outcome.usage.tokensOut,
+      });
+      const degraded = outcome.model !== input.employee.model || outcome.attempts.length > 1;
+      return {
+        task: done,
+        text: outcome.text,
+        costUsd: outcome.totalCostUsd,
+        tokensIn: outcome.usage.tokensIn,
+        tokensOut: outcome.usage.tokensOut,
+        model: outcome.model,
+        degraded,
+      };
+    } catch (error) {
+      await repository.failTask(task.id, messageOf(error));
+      throw error;
+    }
+  };
+
+  try {
+    const employees = (await repository.listEmployees()).filter((employee) => employee.status === 'active');
+    if (employees.length === 0) {
+      const failed = await repository.failRun(claimed.id, 'there is no active employee to do the work');
+      return { ran: true, reason: null, run: failed, steps };
+    }
+    const director = employees.find((employee) => employee.slug === 'ceo') ?? employees[0];
+    const today = todayLine(now());
+
+    // 1. The plan.
+    const history = await priorRuns(repository, { limit: 5 });
+    const planCall = await call({
+      employee: director,
+      kind: 'plan',
+      title: `Plan: ${claimed.title}`,
+      system: `${director.systemPrompt}\n\n${withStepCap(PLAN_CONTRACT[director.language], maxSteps)}`,
+      user: `${director.language === 'ar' ? 'موجز المالك بكلماته' : "The owner's brief, in his words"}:\n"""\n${claimed.brief}\n"""\n\n${
+        director.language === 'ar' ? 'الفريق' : 'The roster'
+      }:\n${rosterLine(employees)}\n\n${
+        director.language === 'ar' ? 'موجزات سابقة للشركة (لا تُعِد عملها)' : 'Earlier briefs this company has been given (do not repeat that work)'
+      }:\n${history || (director.language === 'ar' ? 'لا شيء.' : 'none.')}\n\n${
+        director.language === 'ar' ? `اليوم: ${today}. أقصى عدد خطوات: ${maxSteps}.` : `Today is ${today}. At most ${maxSteps} steps.`
+      }`,
+      acceptance: `A JSON plan with 1..${maxSteps} steps, each naming a real employee slug and a checkable acceptance line.`,
+    });
+
+    let plan = parsePlan(planCall.text, employees.map((employee) => employee.slug), {
+      maxSteps,
+      defaultAcceptance: DEFAULT_ACCEPTANCE[director.language],
+    });
+    let planNote: string | null = null;
+    if (!plan) {
+      planNote = 'the director\'s plan could not be read as JSON, so one step ran instead';
+      plan = {
+        goal: trim(claimed.brief, 300),
+        source: 'fallback',
+        steps: [
+          {
+            employee: director.slug,
+            title: claimed.title,
+            instruction: claimed.brief,
+            acceptance: DEFAULT_ACCEPTANCE[director.language],
+          },
+        ],
+      };
+    }
+    await repository.setRunPlan(claimed.id, plan);
+
+    // 2. The steps, each reviewed by someone who is not its author.
+    for (const step of plan.steps) {
+      const stop = outOfRoom();
+      if (stop) {
+        steps.push({ step, employeeSlug: step.employee, status: 'skipped', output: null, note: stop, costUsd: 0 });
+        continue;
+      }
+      const employee = employees.find((entry) => entry.slug === step.employee) ?? director;
+      const memory = await priorWork(repository, employee);
+      const roster = rosterLine(employees);
+
+      let answer: string;
+      let current: Task;
+      let degraded = false;
+      try {
+        const draft = await call({
+          employee,
+          kind: 'work',
+          title: step.title,
+          system: `${employee.systemPrompt}\n\n${WORK_CONTRACT[employee.language]}`,
+          user: workPrompt({ run: claimed, step, plan, previous: steps, memory, roster, today, language: employee.language }),
+          acceptance: step.acceptance,
+        });
+        answer = draft.text;
+        current = draft.task;
+        degraded = draft.degraded;
+
+        // One colleague, once, when the worker asked for one.
+        const asked = extractAsk(answer);
+        if (asked.ask) {
+          answer = asked.answer;
+          const colleague = employees.find((entry) => entry.slug === asked.ask?.employee && entry.id !== employee.id);
+          const consultRoom = outOfRoom();
+          if (colleague && !consultRoom) {
+            const reply = await call({
+              employee: colleague,
+              kind: 'consult',
+              title: `Ask ${colleague.slug}: ${trim(step.title, 60)}`,
+              system: `${colleague.systemPrompt}\n\n${CONSULT_CONTRACT[colleague.language]}`,
+              user: consultPrompt({ run: claimed, step, asker: employee, question: asked.ask.question, language: colleague.language }),
+              acceptance: 'A direct answer to the one question asked, with what it rests on.',
+            });
+            const second = await call({
+              employee,
+              kind: 'work',
+              title: step.title,
+              system: `${employee.systemPrompt}\n\n${WORK_CONTRACT[employee.language]}`,
+              user: `${workPrompt({ run: claimed, step, plan, previous: steps, memory, roster, today, language: employee.language })}\n\n${
+                employee.language === 'ar'
+                  ? `سألت ${colleague.nameAr} (${colleague.slug}) فأجاب:\n"""\n${reply.text}\n"""\n\nأكمل خطوتك الآن بإجابتك النهائية، ولا تسأل أحدًا مرة أخرى.`
+                  : `You asked ${colleague.name} (${colleague.slug}) and they answered:\n"""\n${reply.text}\n"""\n\nFinish your step now with your final answer, and do not ask anyone again.`
+              }`,
+              acceptance: step.acceptance,
+              round: 1,
+            });
+            const final = extractAsk(second.text);
+            answer = final.answer;
+            current = second.task;
+            degraded = degraded || second.degraded;
+          }
+        }
+      } catch (error) {
+        steps.push({ step, employeeSlug: employee.slug, status: 'failed', output: null, note: messageOf(error), costUsd: 0 });
+        continue;
+      }
+
+      // 3. Review, and at most one revision carrying the reviewer's reasons.
+      let round = 1;
+      let verdict: Verdict = 'unverified';
+      let note: string | null = degraded ? 'answered on a fallback model' : null;
+      for (;;) {
+        const reviewer = chooseReviewer(employees, employee, director);
+        if (!reviewer) {
+          note = 'no second employee was available to review this work';
+          await repository.setTaskVerdict(current.id, 'unverified', null, note);
+          break;
+        }
+        const roomForReview = outOfRoom();
+        if (roomForReview) {
+          note = `${roomForReview}; the work was not reviewed`;
+          await repository.setTaskVerdict(current.id, 'unverified', null, note);
+          break;
+        }
+        let reviewCall: CallResult;
+        try {
+          reviewCall = await call({
+            employee: reviewer,
+            kind: 'review',
+            title: `Review: ${step.title}`,
+            system: `${reviewer.systemPrompt}\n\n${REVIEW_CONTRACT[reviewer.language]}`,
+            user: reviewPrompt({ run: claimed, step, author: employee, answer, language: reviewer.language }),
+            acceptance: 'A JSON verdict with the problems and what must be fixed.',
+          });
+        } catch (error) {
+          note = `the review could not run: ${messageOf(error)}`;
+          await repository.setTaskVerdict(current.id, 'unverified', reviewer.id, note);
+          break;
+        }
+        const review = parseReview(reviewCall.text);
+        if (!review) {
+          note = `the reviewer returned no readable verdict: ${trim(reviewCall.text, 200)}`;
+          await repository.setTaskVerdict(current.id, 'unverified', reviewer.id, note);
+          await repository.setTaskVerdict(reviewCall.task.id, 'unverified', reviewer.id, note);
+          break;
+        }
+        const summary = reviewSummary(review, reviewer.name);
+        await repository.setTaskVerdict(reviewCall.task.id, review.verdict, reviewer.id, summary);
+        await repository.setTaskVerdict(current.id, review.verdict, reviewer.id, summary);
+        if (review.verdict === 'pass') {
+          verdict = 'pass';
+          note = [note, summary].filter(Boolean).join(' · ');
+          break;
+        }
+        const room = outOfRoom();
+        if (round > maxRevisions || room) {
+          note = [summary, room ?? 'no revision was left'].filter(Boolean).join(' · ');
+          break;
+        }
+        round += 1;
+        try {
+          const revised = await call({
+            employee,
+            kind: 'revision',
+            title: `${step.title} (revision)`,
+            system: `${employee.systemPrompt}\n\n${WORK_CONTRACT[employee.language]}`,
+            user: revisionPrompt({ run: claimed, step, previous: answer, review, language: employee.language }),
+            acceptance: step.acceptance,
+            round,
+          });
+          answer = extractAsk(revised.text).answer;
+          current = revised.task;
+          degraded = degraded || revised.degraded;
+          note = null;
+        } catch (error) {
+          note = `the revision could not run: ${messageOf(error)}`;
+          break;
+        }
+      }
+      steps.push({
+        step,
+        employeeSlug: employee.slug,
+        status: verdict === 'pass' ? 'passed' : 'unverified',
+        output: answer,
+        note,
+        costUsd: 0,
+      });
+    }
+
+    // 4. The report the owner reads.
+    const stopped = outOfRoom();
+    const runVerdict: Verdict = steps.some((entry) => entry.status === 'failed')
+      ? 'fail'
+      : steps.every((entry) => entry.status === 'passed')
+        ? 'pass'
+        : 'unverified';
+    let report: string;
+    try {
+      if (stopped) throw new WorldError(stopped);
+      const reportCall = await call({
+        employee: director,
+        kind: 'report',
+        title: `Report: ${claimed.title}`,
+        system: `${director.systemPrompt}\n\n${REPORT_CONTRACT[director.language]}`,
+        user: reportPrompt({ run: claimed, plan, steps, language: director.language, stopped: planNote }),
+        acceptance: 'A report to the owner that states only what the record shows.',
+      });
+      report = reportCall.text;
+    } catch {
+      report = mechanicalReport(claimed, plan, steps, stopped ?? planNote);
+    }
+
+    const finished = await repository.finishRun(claimed.id, { output: report, verdict: runVerdict });
+    return { ran: true, reason: null, run: finished, steps };
+  } catch (error) {
+    const failed = await repository.failRun(claimed.id, messageOf(error));
+    return { ran: true, reason: null, run: failed, steps };
+  }
+}

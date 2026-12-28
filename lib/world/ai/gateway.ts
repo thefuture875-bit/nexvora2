@@ -39,6 +39,13 @@ export type GatewayDeps = {
   now?: () => Date;
   /** How long one attempt may take before it is abandoned and the next model is tried. */
   timeoutMs?: number;
+  /**
+   * How many times a model is tried again on a retryable *status* (429, 5xx)
+   * before the chain moves on. Off by default: the extra call costs money and
+   * the caller decides whether it is worth it. A timeout is never retried on the
+   * same model, because waiting twice is worse than falling through.
+   */
+  retries?: number;
 };
 
 export type GatewayInput = {
@@ -105,6 +112,7 @@ export async function callModel(input: GatewayInput, deps: GatewayDeps): Promise
     throw new BudgetExhaustedError(input.employee.id, spent, input.employee.monthlyBudgetUsd);
   }
 
+  const retries = Math.max(0, Math.trunc(deps.retries ?? 0));
   const attempts: AttemptRecord[] = [];
   const failures: string[] = [];
 
@@ -135,16 +143,21 @@ export async function callModel(input: GatewayInput, deps: GatewayDeps): Promise
     });
   };
 
-  for (const [index, ref] of chain.entries()) {
-    const attempt = index + 1;
+  // The attempt number counts every call made, across models and retries, so the
+  // record reads in the order it happened.
+  let attempt = 0;
+  for (const ref of chain) {
     const apiKey = apiKeyFor(ref.provider, deps.env);
     if (!apiKey) {
+      attempt += 1;
       const error = `no API key for ${ref.provider}: set ${API_KEY_ENV[ref.provider][0]}`;
       await record({ attempt, provider: ref.provider, model: ref.model, status: 'error', latencyMs: 0, costUsd: 0, error });
       failures.push(`${ref.provider}/${ref.model}: ${error}`);
       continue;
     }
 
+    for (let tries = 0; ; tries += 1) {
+    attempt += 1;
     const timeout = attemptSignal(timeoutMs, input.request.signal);
     const started = Date.now();
     try {
@@ -169,8 +182,13 @@ export async function callModel(input: GatewayInput, deps: GatewayDeps): Promise
       await record({ attempt, provider: ref.provider, model: ref.model, status: 'error', latencyMs, costUsd: 0, error: providerError.message });
       failures.push(`${ref.provider}/${ref.model}: ${providerError.message}`);
       if (!providerError.retryable) throw providerError;
+      // A refused status came back fast, so one more try on the same model is
+      // cheap; a timeout already cost the whole window, so fall through instead.
+      const refused = providerError.status !== null && providerError.status !== undefined;
+      if (!refused || tries >= retries) break;
     } finally {
       timeout.done();
+    }
     }
   }
 

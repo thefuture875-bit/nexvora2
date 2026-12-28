@@ -119,6 +119,28 @@ const en = {
   ownerChip: 'MY · Owner',
   langEnglish: 'English',
   langArabic: 'Arabic',
+  newBrief: 'New brief',
+  recentRuns: 'Recent briefs',
+  emptyRuns: 'No briefs yet. The first one is yours.',
+  runGoal: 'Goal',
+  runSteps: 'Steps',
+  runReport: 'Report',
+  runVerdict: 'Verdict',
+  runCost: 'Run cost',
+  runPlanFallback: 'The plan could not be read, so one step ran instead.',
+  stepKind: 'Step',
+  stepVerdict: 'Check',
+  noVerdict: 'not checked',
+  verdictPass: 'verified',
+  verdictFail: 'failed',
+  verdictUnverified: 'unverified',
+  kindPlan: 'plan',
+  kindWork: 'work',
+  kindReview: 'review',
+  kindRevision: 'revision',
+  kindConsult: 'consultation',
+  kindReport: 'report',
+  legacyTasks: 'Single tasks',
 };
 
 export type WorldKey = keyof typeof en;
@@ -226,6 +248,28 @@ const ar: Record<WorldKey, string> = {
   ownerChip: 'MY · المالك',
   langEnglish: 'الإنجليزية',
   langArabic: 'العربية',
+  newBrief: 'موجز جديد',
+  recentRuns: 'أحدث الموجزات',
+  emptyRuns: 'لا موجزات بعد. أول واحد لك.',
+  runGoal: 'الهدف',
+  runSteps: 'الخطوات',
+  runReport: 'التقرير',
+  runVerdict: 'الحكم',
+  runCost: 'تكلفة التشغيل',
+  runPlanFallback: 'لم تُقرأ الخطة، فنُفّذت خطوة واحدة بديلة.',
+  stepKind: 'النوع',
+  stepVerdict: 'المراجعة',
+  noVerdict: 'لم تُراجَع',
+  verdictPass: 'مُتحقَّق منه',
+  verdictFail: 'فشل',
+  verdictUnverified: 'غير مُتحقَّق منه',
+  kindPlan: 'خطة',
+  kindWork: 'تنفيذ',
+  kindReview: 'مراجعة',
+  kindRevision: 'إعادة',
+  kindConsult: 'استشارة',
+  kindReport: 'تقرير',
+  legacyTasks: 'مهام مفردة',
 };
 
 export const DICTIONARY: Record<WorldLang, Record<WorldKey, string>> = { en, ar };
@@ -248,4 +292,23 @@ export function formatNumber(lang: WorldLang, value: number): string {
 
 export function formatUsd(lang: WorldLang, value: number): string {
   return `$${new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(value)}`;
+}
+
+/** The label for a review verdict, or for what a run came to. */
+export function verdictLabel(lang: WorldLang, verdict: 'pass' | 'fail' | 'unverified' | null): string {
+  const key = { pass: 'verdictPass', fail: 'verdictFail', unverified: 'verdictUnverified' } as const;
+  return verdict ? t(lang, key[verdict]) : t(lang, 'noVerdict');
+}
+
+/** The label for what part of the work a task is. */
+export function kindLabel(lang: WorldLang, kind: 'work' | 'plan' | 'review' | 'revision' | 'consult' | 'report'): string {
+  const key = {
+    work: 'kindWork',
+    plan: 'kindPlan',
+    review: 'kindReview',
+    revision: 'kindRevision',
+    consult: 'kindConsult',
+    report: 'kindReport',
+  } as const;
+  return t(lang, key[kind]);
 }

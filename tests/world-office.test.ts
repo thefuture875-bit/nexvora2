@@ -33,6 +33,13 @@ function task(overrides: Partial<Task> = {}): Task {
     updatedAt: NOW.toISOString(),
     startedAt: null,
     finishedAt: null,
+    runId: null,
+    kind: 'work',
+    acceptance: null,
+    reviewedBy: null,
+    verdict: null,
+    reviewNotes: null,
+    round: 1,
     ...overrides,
   };
 }

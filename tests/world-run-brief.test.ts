@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chooseReviewer, runBrief } from '../lib/world/run-brief.ts';
+import { MemoryWorldRepository } from '../lib/world/repository-memory.ts';
+import { SEED_EMPLOYEES } from '../lib/world/seed.ts';
+import type { Employee } from '../lib/world/types.ts';
+
+const ENV = { GEMINI_API_KEY: 'test-key' };
+
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const answer = (text: string) =>
+  reply({ candidates: [{ content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 1000, cachedContentTokenCount: 0, candidatesTokenCount: 500 } });
+
+/** A fetch that answers from a script in call order and keeps every request body. */
+function scriptedFetch(script: (() => Response)[]) {
+  const bodies: string[] = [];
+  const fetchImpl = (async (_url: string, init: RequestInit = {}) => {
+    bodies.push(String(init.body ?? ''));
+    const next = script.shift();
+    if (!next) throw new Error('unexpected fetch call');
+    return next();
+  }) as typeof fetch;
+  return { fetch: fetchImpl, bodies, left: () => script.length };
+}
+
+async function fixture() {
+  const repository = new MemoryWorldRepository(SEED_EMPLOYEES);
+  const run = await repository.createRun({ title: 'Price the launch', brief: 'I want three service tiers with prices I can publish.' });
+  return { repository, run };
+}
+
+const PLAN = JSON.stringify({
+  goal: 'Three publishable service tiers with prices and the working behind them',
+  steps: [{ employee: 'cfo', title: 'Price the tiers', instruction: 'Set three tiers with prices.', acceptance: 'Three prices with the working shown.' }],
+});
+
+test('a brief becomes a plan, a step, a failed review, a revision, a pass and a report', async () => {
+  const { repository, run } = await fixture();
+  const { fetch, bodies } = scriptedFetch([
+    () => answer(PLAN),
+    () => answer('Tier one is 1000 EGP. Tier two is 2500 EGP.'),
+    () => answer('{"verdict": "fail", "problems": ["the prices have no basis"], "must_fix": ["show the cost each tier covers"]}'),
+    () => answer('Tier one is 1000 EGP: it covers 400 EGP of hosting plus 600 EGP of margin.'),
+    () => answer('{"verdict": "pass", "problems": [], "must_fix": []}'),
+    () => answer('Three tiers, priced, with the working.'),
+  ]);
+
+  const outcome = await runBrief(run.id, { repository, fetch, env: ENV });
+  assert.equal(outcome.ran, true);
+  assert.equal(outcome.run?.status, 'succeeded');
+  assert.equal(outcome.run?.verdict, 'pass', 'every step was checked and held');
+
+  const tasks = await repository.listRunTasks(run.id);
+  assert.deepEqual(
+    tasks.map((task) => task.kind),
+    ['plan', 'work', 'review', 'revision', 'review', 'report'],
+  );
+  const [plan, work, firstReview, revision, secondReview, report] = tasks;
+  assert.equal(work.verdict, 'fail', 'the first review is kept on the record');
+  assert.match(work.reviewNotes ?? '', /the prices have no basis/);
+  assert.equal(revision.verdict, 'pass');
+  assert.equal(secondReview.verdict, 'pass');
+  assert.equal(report.output, 'Three tiers, priced, with the working.');
+  assert.equal(outcome.run?.output, 'Three tiers, priced, with the working.');
+
+  // The reviewer is never the author, and the revision carries the reason.
+  const employees = await repository.listEmployees();
+  const author = employees.find((employee) => employee.slug === 'cfo');
+  assert.ok(author);
+  assert.notEqual(work.reviewedBy, author.id);
+  const revisionRequest = bodies[3];
+  assert.match(revisionRequest, /the prices have no basis/);
+  assert.match(revisionRequest, /show the cost each tier covers/);
+  assert.ok(plan.id && revision.id);
+});
+
+test('a plan that cannot be read still produces one step, and the report says so', async () => {
+  const { repository, run } = await fixture();
+  const { fetch } = scriptedFetch([
+    () => answer('I will handle this personally, step by step.'),
+    () => answer('The answer.'),
+    () => answer('{"verdict": "pass"}'),
+    () => answer('The report.'),
+  ]);
+  const outcome = await runBrief(run.id, { repository, fetch, env: ENV });
+  assert.equal(outcome.run?.status, 'succeeded');
+  const plan = await repository.getRun(run.id);
+  assert.equal(plan?.plan?.source, 'fallback');
+  assert.equal(plan?.plan?.steps.length, 1);
+  assert.equal(plan?.plan?.steps[0].employee, 'ceo', 'the director takes the fallback step');
+  const tasks = await repository.listRunTasks(run.id);
+  assert.deepEqual(tasks.map((task) => task.kind), ['plan', 'work', 'review', 'report']);
+});
+
+test('a step that cannot run is reported as failed, not silently dropped', async () => {
+  const { repository, run } = await fixture();
+  const { fetch } = scriptedFetch([
+    () => answer(PLAN),
+    () => reply({ error: { message: 'boom' } }, 400),
+    () => answer('Only the pricing step could not run.'),
+  ]);
+  const outcome = await runBrief(run.id, { repository, fetch, env: ENV });
+  assert.equal(outcome.ran, true);
+  const tasks = await repository.listRunTasks(run.id);
+  const work = tasks.find((task) => task.kind === 'work');
+  assert.equal(work?.status, 'failed');
+  assert.match(work?.error ?? '', /gemini returned 400/);
+  assert.equal(outcome.run?.verdict, 'fail');
+  assert.equal(outcome.run?.status, 'succeeded', 'the run still ends with a report the owner can read');
+  assert.match(outcome.run?.output ?? '', /Only the pricing step could not run/);
+});
+
+test('a reviewer that answers with prose leaves the work unverified rather than passing it', async () => {
+  const { repository, run } = await fixture();
+  const { fetch } = scriptedFetch([
+    () => answer(PLAN),
+    () => answer('The prices are 1000, 2500 and 5000 EGP.'),
+    () => answer('Looks fine to me, good work.'),
+    () => answer('The report.'),
+  ]);
+  await runBrief(run.id, { repository, fetch, env: ENV });
+  const tasks = await repository.listRunTasks(run.id);
+  const work = tasks.find((task) => task.kind === 'work');
+  assert.equal(work?.verdict, 'unverified');
+  assert.match(work?.reviewNotes ?? '', /no readable verdict/);
+  assert.equal((await repository.getRun(run.id))?.verdict, 'unverified');
+});
+
+test('an exhausted budget stops the work and says so instead of spending', async () => {
+  // A company whose only employee has no budget left for the month.
+  const repository = new MemoryWorldRepository([{ ...SEED_EMPLOYEES[0], monthlyBudgetUsd: 0 }]);
+  const run = await repository.createRun({ title: 'Price the launch', brief: 'Three tiers, priced.' });
+  const { fetch, bodies } = scriptedFetch([]);
+  const outcome = await runBrief(run.id, { repository, fetch, env: ENV });
+  assert.equal(outcome.ran, true);
+  assert.equal(outcome.run?.status, 'failed');
+  assert.match(outcome.run?.error ?? '', /budget exhausted/);
+  assert.equal(bodies.length, 0, 'nothing was called');
+});
+
+test('the reviewer is never the author', async () => {
+  const repository = new MemoryWorldRepository(SEED_EMPLOYEES);
+  const employees = await repository.listEmployees();
+  const byslug = (slug: string): Employee => {
+    const found = employees.find((employee) => employee.slug === slug);
+    assert.ok(found);
+    return found;
+  };
+  const director = byslug('ceo');
+  assert.equal(chooseReviewer(employees, byslug('cfo'), director)?.slug, 'ceo');
+  assert.equal(chooseReviewer(employees, director, director)?.slug, 'coo', 'operations checks the director');
+  assert.notEqual(chooseReviewer(employees, byslug('coo'), director)?.slug, 'coo');
+});

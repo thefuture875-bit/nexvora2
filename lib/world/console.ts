@@ -2,8 +2,9 @@ import { authConfigFromEnv, callerKey, createSession, LoginThrottle, requireSess
 import { classifyDatabaseError, databaseTarget, redactCredentials, type ConsoleFailure } from './diagnostics.ts';
 import { parseLang, type WorldLang } from './i18n.ts';
 import type { WorldRepository } from './repository.ts';
+import { runBrief } from './run-brief.ts';
 import { runTask } from './run-task.ts';
-import type { Employee, LlmCall, Task } from './types.ts';
+import type { Employee, LlmCall, Run, Task } from './types.ts';
 
 export const WORLD_HOME = '/world';
 export const LOGIN_PATH = '/world/login';
@@ -24,9 +25,15 @@ export type ConsoleDeps = {
 
 export type ConsoleView = {
   lang: WorldLang;
+  /** The last few briefs, newest first: each one is a plan, its steps and a report. */
+  runs: Run[];
+  /** Tasks created on their own, before runs existed, or by the single-task route. */
   tasks: Task[];
   employees: Employee[];
   selected: Task | null;
+  selectedRun: Run | null;
+  /** The steps of the selected run, oldest first, with their verdicts. */
+  runTasks: Task[];
   calls: LlmCall[];
 };
 
@@ -88,6 +95,49 @@ export async function handleLogout(request: Request): Promise<Response> {
 }
 
 /**
+ * Take one brief from the owner and run it as a whole piece of work: a plan, the
+ * steps, a review of each step, and a report. This is the console's form now.
+ *
+ * The run is created first and then executed, so a failure mid-run still leaves a
+ * record the owner can open, with the steps that did finish and the reason the
+ * rest did not.
+ */
+export async function handleCreateRun(request: Request, deps: ConsoleDeps): Promise<Response> {
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+
+  const now = deps.now ?? (() => new Date());
+  const session = requireSession(request, { secret: deps.auth.sessionSecret ?? '', now: now() });
+  if (!session.valid) return seeOther(`${LOGIN_PATH}?e=session`);
+  if (!deps.repository) return seeOther(`${WORLD_HOME}?e=nodb`);
+
+  const values = await formValues(request);
+  const title = (values.title ?? '').trim().slice(0, MAX_TITLE);
+  const brief = (values.brief ?? '').trim().slice(0, MAX_BRIEF);
+  if (!title || !brief) return seeOther(`${WORLD_HOME}?e=invalid`);
+
+  let run: Run | null = null;
+  try {
+    const employees = await deps.repository.listEmployees();
+    if (!employees.some((employee) => employee.status === 'active')) return seeOther(`${WORLD_HOME}?e=noemployee`);
+    run = await deps.repository.createRun({ title, brief });
+    const outcome = await runBrief(run.id, {
+      repository: deps.repository,
+      fetch: deps.fetch ?? globalThis.fetch,
+      env: deps.env,
+      now: deps.now,
+      timeoutMs: deps.timeoutMs,
+    });
+    return seeOther(`${WORLD_HOME}?run=${encodeURIComponent(outcome.run?.id ?? run.id)}`);
+  } catch (error) {
+    const failure = classifyDatabaseError(error, databaseTarget(deps.env ?? process.env));
+    (deps.log ?? ((line: string) => console.error(line)))(
+      `[world] run not written: kind=${failure.kind} code=${failure.code ?? 'none'} target=${failure.target ?? 'unknown'} :: ${failure.detail}`,
+    );
+    return seeOther(run ? `${WORLD_HOME}?run=${encodeURIComponent(run.id)}&e=db` : `${WORLD_HOME}?e=db`);
+  }
+}
+
+/**
  * Create a task and run it, in one request, for the owner only.
  *
  * Every refusal is a redirect back to a page that says what happened, because
@@ -133,14 +183,20 @@ export async function handleCreateTask(request: Request, deps: ConsoleDeps): Pro
 /** Everything the console page draws, assembled in one place so it can be tested without a browser. */
 export async function loadConsole(
   repository: WorldRepository,
-  options: { taskId?: string | null; lang?: string | null } = {},
+  options: { taskId?: string | null; runId?: string | null; lang?: string | null } = {},
 ): Promise<ConsoleView> {
   const lang = parseLang(options.lang);
-  const tasks = await repository.listTasks({ limit: 10 });
+  const [runs, allTasks, employees] = await Promise.all([
+    repository.listRuns(10),
+    repository.listTasks({ limit: 40 }),
+    repository.listEmployees(),
+  ]);
+  const tasks = allTasks.filter((task) => task.runId === null).slice(0, 10);
   const selected = options.taskId ? await repository.getTask(options.taskId) : null;
+  const selectedRun = options.runId ? await repository.getRun(options.runId) : null;
+  const runTasks = selectedRun ? await repository.listRunTasks(selectedRun.id) : [];
   const calls = selected ? await repository.listLlmCalls(selected.id) : [];
-  const employees = await repository.listEmployees();
-  return { lang, tasks, employees, selected, calls };
+  return { lang, runs, tasks, employees, selected, selectedRun, runTasks, calls };
 }
 
 /** What the page draws: the console, the "no database" state, or the reason the read failed. */
@@ -151,6 +207,7 @@ export type ConsoleState =
 
 export type ConsoleStateOptions = {
   taskId?: string | null;
+  runId?: string | null;
   lang?: string | null;
   /** A thunk, because building the repository can throw too (an unreadable connection string). */
   repository: () => WorldRepository | null;
@@ -172,7 +229,7 @@ export async function loadConsoleState(options: ConsoleStateOptions): Promise<Co
   try {
     const repository = options.repository();
     if (!repository) return { status: 'no_database' };
-    const view = await loadConsole(repository, { taskId: options.taskId, lang: options.lang });
+    const view = await loadConsole(repository, { taskId: options.taskId, runId: options.runId, lang: options.lang });
     return { status: 'ready', view };
   } catch (error) {
     const failure = classifyDatabaseError(error, target);

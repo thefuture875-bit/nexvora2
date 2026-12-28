@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { SESSION_COOKIE, authConfigFromEnv, verifySession } from '@/lib/world/auth';
 import { loadConsoleState } from '@/lib/world/console';
 import { FAILURE_COPY } from '@/lib/world/failures';
-import { LANG_COOKIE, formatNumber, formatUsd, otherLang, parseLang, statusLabel, t, type WorldKey } from '@/lib/world/i18n';
+import { LANG_COOKIE, formatNumber, formatUsd, kindLabel, otherLang, parseLang, statusLabel, t, verdictLabel, type WorldKey } from '@/lib/world/i18n';
 import { sharedRepository } from '@/lib/world/server';
 
 const ERRORS: Record<string, WorldKey> = {
@@ -14,7 +14,7 @@ const ERRORS: Record<string, WorldKey> = {
   db: 'dbWriteFailed',
 };
 
-export default async function WorldPage({ searchParams }: { searchParams: Promise<{ task?: string; e?: string }> }) {
+export default async function WorldPage({ searchParams }: { searchParams: Promise<{ task?: string; run?: string; e?: string }> }) {
   const params = await searchParams;
   const jar = await cookies();
   const lang = parseLang(jar.get(LANG_COOKIE)?.value);
@@ -23,10 +23,12 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
   if (!session.valid) redirect('/world/login');
 
   // A database that cannot be read is a state this page draws, not an exception it throws.
-  const state = await loadConsoleState({ taskId: params.task, lang, repository: () => sharedRepository() });
+  const state = await loadConsoleState({ taskId: params.task, runId: params.run, lang, repository: () => sharedRepository() });
   const view = state.status === 'ready' ? state.view : null;
   const message = params.e ? ERRORS[params.e] : undefined;
   const employeeName = new Map((view?.employees ?? []).map((employee) => [employee.id, employee.name]));
+  const run = view?.selectedRun ?? null;
+  const steps = view?.runTasks ?? [];
 
   return (
     <main className="world-shell">
@@ -76,8 +78,8 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
         {view ? (
           <div className="world-grid">
             <section className="world-panel">
-              <h2>{t(lang, 'newTask')}</h2>
-              <form className="world-form" action="/api/world/tasks" method="post">
+              <h2>{t(lang, 'newBrief')}</h2>
+              <form className="world-form" action="/api/world/runs" method="post">
                 <label className="world-field">
                   <span>{t(lang, 'titleLabel')}</span>
                   <input type="text" name="title" maxLength={120} required placeholder={t(lang, 'titleHint')} />
@@ -91,10 +93,29 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
             </section>
 
             <section className="world-panel">
-              <h2>{t(lang, 'recentTasks')}</h2>
-              {view.tasks.length === 0 ? (
-                <p className="world-empty">{t(lang, 'emptyTasks')}</p>
+              <h2>{t(lang, 'recentRuns')}</h2>
+              {view.runs.length === 0 ? (
+                <p className="world-empty">{t(lang, 'emptyRuns')}</p>
               ) : (
+                <ul className="world-list">
+                  {view.runs.map((entry) => (
+                    <li key={entry.id} className={run?.id === entry.id ? 'is-selected' : undefined}>
+                      <a href={`/world?run=${encodeURIComponent(entry.id)}`}>
+                        <span className="world-task-title">{entry.title}</span>
+                        <span className={`world-badge world-badge-${entry.status}`}>{statusLabel(lang, entry.status)}</span>
+                        <span className="world-task-meta">
+                          {verdictLabel(lang, entry.verdict)} · {formatUsd(lang, entry.costUsd)}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {view.tasks.length > 0 ? (
+              <section className="world-panel">
+                <h2>{t(lang, 'legacyTasks')}</h2>
                 <ul className="world-list">
                   {view.tasks.map((task) => (
                     <li key={task.id} className={view.selected?.id === task.id ? 'is-selected' : undefined}>
@@ -108,8 +129,69 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
                     </li>
                   ))}
                 </ul>
-              )}
-            </section>
+              </section>
+            ) : null}
+
+            {run ? (
+              <section className="world-panel world-wide">
+                <h2>{run.title}</h2>
+                <dl className="world-facts">
+                  <div><dt>{t(lang, 'status')}</dt><dd>{statusLabel(lang, run.status)}</dd></div>
+                  <div><dt>{t(lang, 'runVerdict')}</dt><dd>{verdictLabel(lang, run.verdict)}</dd></div>
+                  <div><dt>{t(lang, 'runCost')}</dt><dd>{formatUsd(lang, run.costUsd)}</dd></div>
+                  <div><dt>{t(lang, 'tokens')}</dt><dd>{formatNumber(lang, run.tokensIn)} / {formatNumber(lang, run.tokensOut)}</dd></div>
+                </dl>
+                {run.plan ? (
+                  <>
+                    <h3>{t(lang, 'runGoal')}</h3>
+                    <p className="world-note">{run.plan.goal}</p>
+                    {run.plan.source === 'fallback' ? <p className="world-alert">{t(lang, 'runPlanFallback')}</p> : null}
+                    <h3>{t(lang, 'runSteps')}</h3>
+                    <table className="world-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>{t(lang, 'stepKind')}</th>
+                          <th>{t(lang, 'status')}</th>
+                          <th>{t(lang, 'stepVerdict')}</th>
+                          <th>{t(lang, 'cost')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {steps.map((task, index) => (
+                          <tr key={task.id}>
+                            <td>{formatNumber(lang, index + 1)}</td>
+                            <td>
+                              {kindLabel(lang, task.kind)} · {employeeName.get(task.employeeId) ?? task.employeeId.slice(0, 8)}
+                              <br />
+                              <span className="world-task-meta">{task.title}</span>
+                            </td>
+                            <td><span className={`world-badge world-badge-${task.status}`}>{statusLabel(lang, task.status)}</span></td>
+                            <td>
+                              {verdictLabel(lang, task.verdict)}
+                              {task.reviewNotes ? <><br /><span className="world-task-meta">{task.reviewNotes}</span></> : null}
+                            </td>
+                            <td>{formatUsd(lang, task.costUsd)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                ) : null}
+                {run.status === 'succeeded' && run.output ? (
+                  <>
+                    <h3>{t(lang, 'runReport')}</h3>
+                    <pre className="world-output">{run.output}</pre>
+                  </>
+                ) : null}
+                {run.error ? (
+                  <>
+                    <h3>{t(lang, 'errorLabel')}</h3>
+                    <p className="world-alert">{run.error}</p>
+                  </>
+                ) : null}
+              </section>
+            ) : null}
 
             {view.selected ? (
               <section className="world-panel world-wide">
