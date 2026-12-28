@@ -394,6 +394,9 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
   const claimed = await repository.claimRun(runId);
   if (!claimed) return { ran: false, reason: 'claim_lost', run: await repository.getRun(runId), steps: [] };
 
+  // One retry per model, and a pause on a 429: a run makes a dozen calls in a
+  // couple of minutes, which is exactly the burst a free-tier key rate-limits.
+  const callDeps: RunBriefDeps = { ...deps, retries: deps.retries ?? 1 };
   const maxSteps = Math.max(1, deps.maxSteps ?? DEFAULT_MAX_STEPS);
   const maxRevisions = Math.max(0, deps.maxRevisions ?? DEFAULT_MAX_REVISIONS);
   const maxCost = deps.maxRunCostUsd ?? DEFAULT_MAX_RUN_COST_USD;
@@ -442,7 +445,7 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
             maxOutputTokens: input.employee.maxOutputTokens,
           },
         },
-        deps,
+        callDeps,
       );
       const done = await repository.completeTask(task.id, {
         output: outcome.text,

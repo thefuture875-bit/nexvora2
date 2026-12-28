@@ -39,6 +39,8 @@ export type GatewayDeps = {
   now?: () => Date;
   /** How long one attempt may take before it is abandoned and the next model is tried. */
   timeoutMs?: number;
+  /** How long to wait before trying the same model again after a 429. */
+  rateLimitPauseMs?: number;
   /**
    * How many times a model is tried again on a retryable *status* (429, 5xx)
    * before the chain moves on. Off by default: the extra call costs money and
@@ -113,6 +115,7 @@ export async function callModel(input: GatewayInput, deps: GatewayDeps): Promise
   }
 
   const retries = Math.max(0, Math.trunc(deps.retries ?? 0));
+  const rateLimitPauseMs = Math.max(0, deps.rateLimitPauseMs ?? 3_000);
   const attempts: AttemptRecord[] = [];
   const failures: string[] = [];
 
@@ -186,6 +189,12 @@ export async function callModel(input: GatewayInput, deps: GatewayDeps): Promise
       // cheap; a timeout already cost the whole window, so fall through instead.
       const refused = providerError.status !== null && providerError.status !== undefined;
       if (!refused || tries >= retries) break;
+      // A 429 is the account's own rate limit, not the model's health: the next
+      // model in the chain shares the same key and answers 429 too. Waiting is
+      // the only thing that helps, so wait before trying again.
+      if (providerError.status === 429 && rateLimitPauseMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, rateLimitPauseMs));
+      }
     } finally {
       timeout.done();
     }
