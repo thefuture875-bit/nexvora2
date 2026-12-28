@@ -19,7 +19,15 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const to = params.to ?? today;
   const bad = from > to;
   const [context, staff, services] = await Promise.all([getSalon(user.salonId), listStaff(user.salonId), listServices(user.salonId)]);
-  const data = bad ? null : await report(user.salonId, dayRange(from).start, dayRange(to).end, params.staff ?? '', params.service ?? '', params.method ?? '');
+  let data: Awaited<ReturnType<typeof report>> | null = null;
+  let fault = '';
+  if (!bad) {
+    try {
+      data = await report(user.salonId, dayRange(from).start, dayRange(to).end, params.staff ?? '', params.service ?? '', params.method ?? '');
+    } catch (error) {
+      fault = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    }
+  }
   const money = (value: string | number) => <span className="num">{formatMoney(value, lang)}</span>;
   const exportUrl = `/salon/reports/export?from=${from}&to=${to}&staff=${params.staff ?? ''}&service=${params.service ?? ''}&method=${params.method ?? ''}`;
 
@@ -37,6 +45,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       </form>
       {bad ? <div className="alert err">{t(lang, 'badRange')}</div> : null}
+      {fault ? <div className="alert err" dir="ltr">{fault}</div> : null}
       {!bad && data && Number(data.totals?.count ?? 0) === 0 ? <div className="alert warn">{t(lang, 'noReportData')}</div> : null}
       {data ? (
         <>
