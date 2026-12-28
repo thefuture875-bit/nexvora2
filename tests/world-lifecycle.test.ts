@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_MAX_OUTPUT_TOKENS,
   DEFAULT_TEMPERATURE,
+  STALE_TASK_MS,
   assertTransition,
   canTransition,
   employeeProblems,
   isClaimable,
+  isRetryable,
   isTerminal,
   normalizeEmployee,
   normalizeSlug,
@@ -17,8 +19,14 @@ import {
 import { SEED_EMPLOYEES } from '../lib/world/seed.ts';
 import { TASK_STATUSES, type TaskStatus } from '../lib/world/types.ts';
 
-test('only queued -> running -> finished is legal', () => {
-  const legal: [TaskStatus, TaskStatus][] = [['queued', 'running'], ['running', 'succeeded'], ['running', 'failed']];
+test('only queued -> running -> finished, with cancellation, is legal', () => {
+  const legal: [TaskStatus, TaskStatus][] = [
+    ['queued', 'running'],
+    ['queued', 'cancelled'],
+    ['running', 'succeeded'],
+    ['running', 'failed'],
+    ['running', 'cancelled'],
+  ];
   for (const from of TASK_STATUSES) {
     for (const to of TASK_STATUSES) {
       assert.equal(canTransition(from, to), legal.some(([a, b]) => a === from && b === to), `${from} -> ${to}`);
@@ -28,9 +36,18 @@ test('only queued -> running -> finished is legal', () => {
   assert.throws(() => assertTransition('succeeded', 'running'), /cannot move/);
   assert.equal(isTerminal('succeeded'), true);
   assert.equal(isTerminal('failed'), true);
+  assert.equal(isTerminal('cancelled'), true);
   assert.equal(isTerminal('running'), false);
   assert.equal(isClaimable({ status: 'queued' }), true);
   assert.equal(isClaimable({ status: 'running' }), false);
+  assert.equal(isClaimable({ status: 'cancelled' }), false);
+});
+
+test('a retry is allowed only from a finished run that did not succeed', () => {
+  assert.equal(isRetryable('failed'), true);
+  assert.equal(isRetryable('cancelled'), true);
+  for (const status of ['queued', 'running', 'succeeded'] as TaskStatus[]) assert.equal(isRetryable(status), false, status);
+  assert.equal(STALE_TASK_MS, 10 * 60_000);
 });
 
 test('usd rounds to the six decimals the database stores and rejects nonsense', () => {

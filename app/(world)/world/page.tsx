@@ -13,6 +13,9 @@ const ERRORS: Record<string, WorldKey> = {
   nodb: 'noDatabase',
   noemployee: 'noEmployee',
   db: 'dbWriteFailed',
+  notfound: 'taskNotFound',
+  notretryable: 'notRetryable',
+  recovered: 'recoveredTasks',
 };
 
 export default async function WorldPage({ searchParams }: { searchParams: Promise<{ task?: string | string[]; e?: string }> }) {
@@ -119,12 +122,32 @@ export default async function WorldPage({ searchParams }: { searchParams: Promis
             {view.selected ? (
               <section className="world-panel world-wide">
                 <h2>{view.selected.title}</h2>
+                {view.selected.status === 'queued' || view.selected.status === 'running' ? (
+                  <form className="world-actions" action={`/api/world/tasks/${encodeURIComponent(view.selected.id)}`} method="post">
+                    <input type="hidden" name="action" value="cancel" />
+                    <button className="world-ghost" type="submit">{t(lang, 'cancelTask')}</button>
+                    <p className="world-empty">{t(lang, 'cancelNote')}</p>
+                  </form>
+                ) : null}
+                {view.selected.status === 'failed' || view.selected.status === 'cancelled' ? (
+                  <form className="world-actions" action={`/api/world/tasks/${encodeURIComponent(view.selected.id)}`} method="post">
+                    <input type="hidden" name="action" value="retry" />
+                    <button className="world-button" type="submit">{t(lang, 'retryTask')}</button>
+                    <p className="world-empty">{t(lang, 'retryNote')}</p>
+                  </form>
+                ) : null}
                 <dl className="world-facts">
                   <div><dt>{t(lang, 'status')}</dt><dd>{statusLabel(lang, view.selected.status)}</dd></div>
                   <div><dt>{t(lang, 'tokensIn')}</dt><dd>{formatNumber(lang, view.selected.tokensIn)}</dd></div>
                   <div><dt>{t(lang, 'tokensOut')}</dt><dd>{formatNumber(lang, view.selected.tokensOut)}</dd></div>
                   <div><dt>{t(lang, 'cost')}</dt><dd>{formatUsd(lang, view.selected.costUsd)}</dd></div>
                   <div><dt>{t(lang, 'attempts')}</dt><dd>{formatNumber(lang, view.calls.length)}</dd></div>
+                  {view.selected.retryOf ? (
+                    <div>
+                      <dt>{t(lang, 'retryOf')}</dt>
+                      <dd><a href={`/world?task=${encodeURIComponent(view.selected.retryOf)}`}>{view.selected.retryOf.slice(0, 8)}</a></dd>
+                    </div>
+                  ) : null}
                 </dl>
                 {view.calls.length > 0 ? (
                   <table className="world-table">

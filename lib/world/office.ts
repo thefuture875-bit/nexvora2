@@ -19,7 +19,7 @@
  */
 
 import { classifyDatabaseError, databaseTarget, type ConsoleFailure } from './diagnostics.ts';
-import { monthStart } from './lifecycle.ts';
+import { STALE_TASK_MS, monthStart } from './lifecycle.ts';
 import type { WorldRepository } from './repository.ts';
 import type { Language, Task, TaskStatus } from './types.ts';
 
@@ -30,7 +30,7 @@ export type OfficeState = (typeof OFFICE_STATES)[number];
 export const DONE_WINDOW_MS = 2 * 60_000;
 
 /** A running task untouched for this long is treated as abandoned, not as work in progress. */
-export const STALE_RUNNING_MS = 10 * 60_000;
+export const STALE_RUNNING_MS = STALE_TASK_MS;
 
 /** How far back the office looks for each person's current task, across the whole company. */
 export const OFFICE_TASK_SCAN = 120;
@@ -106,6 +106,7 @@ export function stateForTask(task: Task | null, calls: number, now: Date = new D
     case 'succeeded':
       return ageMs(finished, now) <= DONE_WINDOW_MS ? 'done' : 'idle';
     case 'failed':
+    case 'cancelled':
       return ageMs(finished, now) <= DONE_WINDOW_MS ? 'failed' : 'idle';
     default:
       return 'idle';
@@ -116,7 +117,7 @@ export function stateForTask(task: Task | null, calls: number, now: Date = new D
 export function sinceForTask(task: Task | null): string | null {
   if (!task) return null;
   if (task.status === 'running') return task.startedAt ?? task.updatedAt;
-  if (task.status === 'succeeded' || task.status === 'failed') return task.finishedAt ?? task.updatedAt;
+  if (task.status === 'succeeded' || task.status === 'failed' || task.status === 'cancelled') return task.finishedAt ?? task.updatedAt;
   return task.createdAt;
 }
 

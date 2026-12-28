@@ -1,4 +1,5 @@
 /** The console speaks both languages the site speaks, and flips the document direction with them. */
+import type { TaskStatus } from './types.ts';
 
 export type WorldLang = 'en' | 'ar';
 export const WORLD_LANGS: readonly WorldLang[] = ['en', 'ar'];
@@ -72,6 +73,15 @@ const en = {
   dbUnknownBody:
     'The database answered with an error the console does not recognise. The code and the full message are in the deployment log.',
   runFailed: 'That run did not finish. The reason is below.',
+  cancelTask: 'Cancel task',
+  retryTask: 'Retry task',
+  cancelNote: 'Cancelling stops the record. A model call already in flight may still finish and be billed.',
+  retryNote: 'A retry starts a new task with the same brief; the old one stays in the list.',
+  retryOf: 'retry of',
+  taskNotFound: 'That task no longer exists.',
+  notRetryable: 'Only a failed or cancelled task can be retried.',
+  taskActionFailed: 'The action did not complete. The panel above says why.',
+  recoveredTasks: 'Abandoned runs were closed. The office and the console show the result.',
   status: 'Status',
   cost: 'Cost',
   tokens: 'Tokens',
@@ -84,6 +94,7 @@ const en = {
   statusRunning: 'running',
   statusSucceeded: 'succeeded',
   statusFailed: 'failed',
+  statusCancelled: 'cancelled',
   backToConsole: 'Back to the console',
   brandHome: 'Home',
   office: 'Office',
@@ -183,6 +194,15 @@ const ar: Record<WorldKey, string> = {
   dbUnknownBody:
     'قاعدة البيانات ردّت بخطأ لا تعرفه اللوحة. الرمز والرسالة الكاملة في سجل النشر.',
   runFailed: 'لم تكتمل هذه المهمة. السبب أدناه.',
+  cancelTask: 'إلغاء المهمة',
+  retryTask: 'إعادة المحاولة',
+  cancelNote: 'الإلغاء يوقف السجل. قد يكتمل نداء نموذج بدأ بالفعل ويُحتسب.',
+  retryNote: 'إعادة المحاولة تنشئ مهمة جديدة بنفس الموجز، وتبقى القديمة في القائمة.',
+  retryOf: 'إعادة للمهمة',
+  taskNotFound: 'هذه المهمة لم تعد موجودة.',
+  notRetryable: 'لا يمكن إعادة المحاولة إلا لمهمة فشلت أو أُلغيت.',
+  taskActionFailed: 'لم يكتمل الإجراء. اللوحة فوق توضح السبب.',
+  recoveredTasks: 'أُغلقت التشغيلات المتروكة. المكتب واللوحة يعرضان النتيجة.',
   status: 'الحالة',
   cost: 'التكلفة',
   tokens: 'الرموز',
@@ -195,6 +215,7 @@ const ar: Record<WorldKey, string> = {
   statusRunning: 'قيد التنفيذ',
   statusSucceeded: 'تمّت',
   statusFailed: 'فشلت',
+  statusCancelled: 'أُلغيت',
   backToConsole: 'عودة إلى اللوحة',
   brandHome: 'الرئيسية',
   office: 'المكتب',
@@ -243,8 +264,14 @@ export function t(lang: WorldLang, key: WorldKey): string {
 }
 
 /** The label for a task status in the chosen language. */
-export function statusLabel(lang: WorldLang, status: 'queued' | 'running' | 'succeeded' | 'failed'): string {
-  const key = { queued: 'statusQueued', running: 'statusRunning', succeeded: 'statusSucceeded', failed: 'statusFailed' } as const;
+export function statusLabel(lang: WorldLang, status: TaskStatus): string {
+  const key = {
+    queued: 'statusQueued',
+    running: 'statusRunning',
+    succeeded: 'statusSucceeded',
+    failed: 'statusFailed',
+    cancelled: 'statusCancelled',
+  } as const;
   return t(lang, key[status]);
 }
 

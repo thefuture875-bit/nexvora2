@@ -81,3 +81,16 @@ test('a row still carrying the placeholder name is replaced from the roster', as
   assert.equal(statements[1].values?.[13], 'NEXVORA CEO');
   assert.equal(statements[1].values?.[1], 'Youssef');
 });
+
+test('task control adds cancellation and retry without rewriting history', () => {
+  const control = readMigrations(new URL('../lib/world/migrations/', import.meta.url).pathname).find(
+    (migration) => migration.version === '0003',
+  );
+  assert.ok(control);
+  assert.match(control.sql, /add column if not exists retry_of uuid/);
+  assert.match(control.sql, /add column if not exists cancelled_at timestamptz/);
+  assert.match(control.sql, /drop constraint if exists world_tasks_status_check/);
+  assert.match(control.sql, /'cancelled'/);
+  assert.match(control.sql, /world_tasks_stale_idx/);
+  assert.match(control.sql, /world_tasks_retry_idx/);
+});

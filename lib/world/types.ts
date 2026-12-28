@@ -9,7 +9,7 @@
 export const PROVIDERS = ['openai', 'anthropic', 'gemini'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
-export const TASK_STATUSES = ['queued', 'running', 'succeeded', 'failed'] as const;
+export const TASK_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export const EMPLOYEE_STATUSES = ['active', 'paused', 'archived'] as const;
@@ -85,6 +85,9 @@ export type Task = {
   updatedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+  /** The task this one retries, when the owner asked for another run. */
+  retryOf: string | null;
+  cancelledAt: string | null;
 };
 
 export type NewTask = {
@@ -92,6 +95,8 @@ export type NewTask = {
   title: string;
   brief: string;
   input?: Record<string, unknown>;
+  /** Set when this task is a retry of an earlier one. */
+  retryOf?: string | null;
 };
 
 /** What a finished run writes back onto its task. */

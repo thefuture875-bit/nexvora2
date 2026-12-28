@@ -33,6 +33,8 @@ function task(overrides: Partial<Task> = {}): Task {
     updatedAt: NOW.toISOString(),
     startedAt: null,
     finishedAt: null,
+    retryOf: null,
+    cancelledAt: null,
     ...overrides,
   };
 }
@@ -203,4 +205,10 @@ test('a database that throws becomes a state the page draws, not an exception', 
 test('no connection string is its own state, not a failure', async () => {
   const state = await loadOfficeState({ repository: () => null, log: () => {} });
   assert.equal(state.status, 'no_database');
+});
+
+test('a cancelled task sits in the failed pose for the done window, then idles', () => {
+  const cancelled = task({ status: 'cancelled', finishedAt: NOW.toISOString(), cancelledAt: NOW.toISOString() });
+  assert.equal(stateForTask(cancelled, 0, NOW), 'failed');
+  assert.equal(stateForTask(cancelled, 0, new Date(NOW.getTime() + DONE_WINDOW_MS + 1_000)), 'idle');
 });

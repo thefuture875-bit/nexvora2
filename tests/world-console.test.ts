@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LoginThrottle, createSession, hashPassword, SESSION_COOKIE } from '../lib/world/auth.ts';
-import { handleCreateTask, handleLogin, handleLogout, loadConsole } from '../lib/world/console.ts';
+import { handleCreateTask, handleLogin, handleLogout, handleRecover, handleTaskAction, loadConsole } from '../lib/world/console.ts';
 import { MemoryWorldRepository } from '../lib/world/repository-memory.ts';
 import { SEED_EMPLOYEES } from '../lib/world/seed.ts';
+import { STALE_TASK_MS, STALE_TASK_REASON } from '../lib/world/lifecycle.ts';
 
 const SECRET = 's'.repeat(40);
 const PASSWORD = 'a long enough owner password';
@@ -221,4 +222,89 @@ test('a write that fails after the task exists keeps the task in the redirect', 
   );
   assert.equal(response.status, 303);
   assert.match(String(response.headers.get('location')), /^\/world\?task=[0-9a-f-]{36}&e=db$/);
+});
+
+test('the owner cancels a task; a stranger, a GET and a malformed id are refused', async () => {
+  const { repository, employee } = await fixture();
+  const deps = { repository, auth, now: () => now };
+  const task = await repository.createTask({ employeeId: employee.id, title: 't', brief: 'b' });
+  const response = await handleTaskAction(form(`/api/world/tasks/${task.id}`, { action: 'cancel' }, cookieValue()), deps, task.id);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), `/world?task=${task.id}`);
+  assert.equal((await repository.getTask(task.id))?.status, 'cancelled');
+
+  const second = await repository.createTask({ employeeId: employee.id, title: 't2', brief: 'b' });
+  const anon = await handleTaskAction(form(`/api/world/tasks/${second.id}`, { action: 'cancel' }), { repository, auth, now: () => now }, second.id);
+  assert.equal(anon.headers.get('location'), '/world/login?e=session');
+  assert.equal((await repository.getTask(second.id))?.status, 'queued', 'a stranger changes nothing');
+
+  const get = await handleTaskAction(new Request(`http://world.test/api/world/tasks/${second.id}`), deps, second.id);
+  assert.equal(get.status, 405);
+
+  const bad = await handleTaskAction(form('/api/world/tasks/abc', { action: 'cancel' }, cookieValue()), deps, 'abc');
+  assert.equal(bad.headers.get('location'), '/world?e=invalid');
+  const unknown = await handleTaskAction(form(`/api/world/tasks/${second.id}`, { action: 'explode' }, cookieValue()), deps, second.id);
+  assert.equal(unknown.headers.get('location'), '/world?e=invalid');
+});
+
+test('a failed task retries into a new task that runs and points back', async () => {
+  const { repository, employee } = await fixture();
+  const first = await repository.createTask({ employeeId: employee.id, title: 'Plan', brief: 'Ship it.', input: { week: 1 } });
+  await repository.claimTask(first.id);
+  await repository.failTask(first.id, 'provider said no');
+  const deps = { repository, auth, now: () => now, fetch: (async () => geminiOk('second answer')) as typeof fetch, env: { GEMINI_API_KEY: 'test-key' } };
+  const response = await handleTaskAction(form(`/api/world/tasks/${first.id}`, { action: 'retry' }, cookieValue()), deps, first.id);
+  assert.equal(response.status, 303);
+  const location = response.headers.get('location') ?? '';
+  const id = new URL(`http://world.test${location}`).searchParams.get('task');
+  assert.ok(id && id !== first.id);
+  const retry = await repository.getTask(id);
+  assert.equal(retry?.status, 'succeeded');
+  assert.equal(retry?.retryOf, first.id);
+  assert.equal(retry?.output, 'second answer');
+  assert.deepEqual(retry?.input, { week: 1 });
+  assert.equal((await repository.getTask(first.id))?.status, 'failed', 'the original keeps its result');
+  assert.equal((await repository.listTasks()).length, 2);
+});
+
+test('only a failed or cancelled task is retried, and only if it exists', async () => {
+  const { repository, employee } = await fixture();
+  const done = await repository.createTask({ employeeId: employee.id, title: 't', brief: 'b' });
+  await repository.claimTask(done.id);
+  await repository.completeTask(done.id, { output: 'x', tokensIn: 1, tokensOut: 1, costUsd: 0 });
+  const deps = { repository, auth, now: () => now, fetch: (async () => geminiOk()) as typeof fetch };
+  const refused = await handleTaskAction(form(`/api/world/tasks/${done.id}`, { action: 'retry' }, cookieValue()), deps, done.id);
+  assert.equal(refused.headers.get('location'), `/world?task=${done.id}&e=notretryable`);
+
+  const missing = '00000000-0000-0000-0000-000000000000';
+  const absent = await handleTaskAction(form(`/api/world/tasks/${missing}`, { action: 'retry' }, cookieValue()), deps, missing);
+  assert.equal(absent.headers.get('location'), '/world?e=notfound');
+});
+
+test('maintenance closes an abandoned run, and task creation does the same', async () => {
+  const { repository, employee } = await fixture();
+  const future = new Date(Date.now() + STALE_TASK_MS + 60_000);
+  const session = createSession({ secret: SECRET, now: future }).value;
+  const deps = { repository, auth, now: () => future };
+
+  const abandoned = await repository.createTask({ employeeId: employee.id, title: 'a', brief: 'b' });
+  await repository.claimTask(abandoned.id);
+
+  const anon = await handleRecover(form('/api/world/maintenance/recover', {}), deps);
+  assert.equal(anon.headers.get('location'), '/world/login?e=session');
+
+  const response = await handleRecover(form('/api/world/maintenance/recover', {}, session), deps);
+  assert.equal(response.headers.get('location'), '/world?e=recovered');
+  assert.equal((await repository.getTask(abandoned.id))?.status, 'failed');
+  assert.equal((await repository.getTask(abandoned.id))?.error, STALE_TASK_REASON);
+
+  const abandonedToo = await repository.createTask({ employeeId: employee.id, title: 'a2', brief: 'b' });
+  await repository.claimTask(abandonedToo.id);
+  const created = await handleCreateTask(form('/api/world/tasks', { title: 'new', brief: 'work' }, session), {
+    ...deps,
+    fetch: (async () => geminiOk('ok')) as typeof fetch,
+    env: { GEMINI_API_KEY: 'test-key' },
+  });
+  assert.equal(created.status, 303);
+  assert.equal((await repository.getTask(abandonedToo.id))?.status, 'failed', 'creation heals the abandoned run first');
 });

@@ -60,6 +60,8 @@ export class MemoryWorldRepository implements WorldRepository {
     const brief = input.brief?.trim();
     if (!title) throw new ConflictError('task title is required');
     if (!brief) throw new ConflictError('task brief is required');
+    const retryOf = input.retryOf?.trim() || null;
+    if (retryOf && !this.tasks.has(retryOf)) throw new NotFoundError('task to retry');
     const timestamp = now();
     const task: Task = {
       id: crypto.randomUUID(),
@@ -77,6 +79,8 @@ export class MemoryWorldRepository implements WorldRepository {
       updatedAt: timestamp,
       startedAt: null,
       finishedAt: null,
+      retryOf,
+      cancelledAt: null,
     };
     this.tasks.set(task.id, task);
     return copy(task);
@@ -138,6 +142,33 @@ export class MemoryWorldRepository implements WorldRepository {
     task.finishedAt = timestamp;
     task.updatedAt = timestamp;
     return copy(task);
+  }
+
+  async cancelTask(id: string, reason = 'cancelled by owner'): Promise<Task> {
+    const task = this.running(id);
+    assertTransition(task.status, 'cancelled');
+    const timestamp = now();
+    task.status = 'cancelled';
+    task.error = reason.trim() || 'cancelled by owner';
+    task.cancelledAt = timestamp;
+    task.finishedAt = timestamp;
+    task.updatedAt = timestamp;
+    return copy(task);
+  }
+
+  async recoverStaleRunning(cutoff: Date, reason: string): Promise<Task[]> {
+    const floor = cutoff.toISOString();
+    const changed: Task[] = [];
+    for (const task of this.tasks.values()) {
+      if (task.status !== 'running' || task.updatedAt >= floor) continue;
+      const timestamp = now();
+      task.status = 'failed';
+      task.error = reason.trim() || 'abandoned';
+      task.finishedAt = timestamp;
+      task.updatedAt = timestamp;
+      changed.push(copy(task));
+    }
+    return changed;
   }
 
   async recordLlmCall(input: NewLlmCall): Promise<LlmCall> {
