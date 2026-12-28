@@ -10,6 +10,9 @@ export const WORLD_HOME = '/world';
 export const LOGIN_PATH = '/world/login';
 export const MAX_TITLE = 120;
 export const MAX_BRIEF = 4000;
+/** A run the owner asks to be longer: bounded by what the function can finish in. */
+export const MAX_RUN_STEPS = 6;
+export const MAX_RUN_MINUTES = 4.5;
 
 export type ConsoleDeps = {
   /** Null when no database is configured, which the page explains instead of crashing. */
@@ -115,6 +118,14 @@ export async function handleCreateRun(request: Request, deps: ConsoleDeps): Prom
   const brief = (values.brief ?? '').trim().slice(0, MAX_BRIEF);
   if (!title || !brief) return seeOther(`${WORLD_HOME}?e=invalid`);
 
+  // A brief can ask for a longer run than the default: more steps, and the clock
+  // that goes with them, still inside the function's own limit.
+  const askedSteps = Math.trunc(Number(values.steps ?? ''));
+  const maxSteps = Number.isFinite(askedSteps) && askedSteps > 0 ? Math.min(askedSteps, MAX_RUN_STEPS) : undefined;
+  const askedMinutes = Number(values.minutes ?? '');
+  const maxRunMs =
+    Number.isFinite(askedMinutes) && askedMinutes > 0 ? Math.round(Math.min(askedMinutes, MAX_RUN_MINUTES) * 60_000) : undefined;
+
   let run: Run | null = null;
   try {
     const employees = await deps.repository.listEmployees();
@@ -126,6 +137,8 @@ export async function handleCreateRun(request: Request, deps: ConsoleDeps): Prom
       env: deps.env,
       now: deps.now,
       timeoutMs: deps.timeoutMs,
+      maxSteps,
+      maxRunMs,
     });
     return seeOther(`${WORLD_HOME}?run=${encodeURIComponent(outcome.run?.id ?? run.id)}`);
   } catch (error) {
