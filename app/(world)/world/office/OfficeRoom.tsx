@@ -166,7 +166,10 @@ export default function OfficeRoom({ lang, initial }: { lang: WorldLang; initial
       <canvas ref={canvasRef} className="office-canvas" aria-label={t(lang, 'officeTitle')} />
 
       <div className="office-top">
-        <p className="office-hint">{t(lang, 'officeHint')}</p>
+        <p className="office-hint">
+          {t(lang, 'officeHint')}
+          <span className="office-walk-hint">{t(lang, 'officeWalk')}</span>
+        </p>
         <div className="office-top-right">
           <button
             type="button"

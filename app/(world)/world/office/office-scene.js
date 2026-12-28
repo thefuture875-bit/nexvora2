@@ -77,6 +77,13 @@ const CHAIR_OFFSET = 0.82;
 const SEAT_Y = 0.46;
 const BASE_DIST = 11.9;
 const MIN_DIST = 6;
+/* How many device pixels the room is drawn with. A retina laptop reports 2,
+   which quadruples the fragment work of every pass; 1.25 keeps the edges
+   clean and gives the frame rate back. */
+const DPR_CAP = 1.25;
+/* Eye height and walking speed for the free-navigation mode. */
+const EYE_HEIGHT = 1.62;
+const WALK_SPEED = 2.8;
 const MAX_DIST = 28;
 
 /* --------------------------------------------------------------- helpers */
@@ -631,6 +638,7 @@ function plateMap() {
  * someone is clicked, and with null when the floor itself is clicked.
  */
 export function createOfficeScene(canvas, options) {
+  const onWalkChange = options && typeof options.onWalkChange === 'function' ? options.onWalkChange : null;
   let lang = options.lang === 'ar' ? 'ar' : 'en';
   const onSelect = typeof options.onSelect === 'function' ? options.onSelect : function () {};
   const clock = new THREE.Clock();
@@ -639,9 +647,9 @@ export function createOfficeScene(canvas, options) {
 
   /* ------------------------------------------------------------- renderer */
   const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.84;
@@ -1629,10 +1637,7 @@ export function createOfficeScene(canvas, options) {
     const lamp = new THREE.PointLight(0xffd9b0, 2.4, 17, 2);
     lamp.position.set(tableX, 2.6, tableZ);
     g.add(lamp);
-    /* a second one at the far end, so the room is not lit from one side only */
-    const lampFar = new THREE.PointLight(0xffe3c4, 1.2, 12, 2);
-    lampFar.position.set(tableX + 1.6, 2.4, tableZ);
-    g.add(lampFar);
+    /* the far-end lamp is emissive only: see the note in the owner's office */
 
     /* a cove along the board wall, and downlights in the soffit */
     const cove = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, z1 - z0 - 1.6), LED_COOL);
@@ -1863,14 +1868,11 @@ export function createOfficeScene(canvas, options) {
     const warm = new THREE.PointLight(0xffd9ae, 2.6, 11, 2);
     warm.position.set(cx, 2.5, cz + 0.6);
     g.add(warm);
-    const deskLight = new THREE.PointLight(0xffe6c6, 1.5, 6, 2);
-    deskLight.position.set(OWNER_SEAT.x, 2.05, OWNER_SEAT.z + 0.5);
-    g.add(deskLight);
-    /* a soft wash from the front of the room, so his face is not a silhouette
-       when the camera comes in from the floor */
-    const front = new THREE.PointLight(0xbfd4f0, 1.15, 9, 2);
-    front.position.set(cx + 1.0, 2.3, z1 - 0.5);
-    g.add(front);
+    /* Two more lights used to stand here. Every point light is evaluated for
+       every lit pixel of the frame, and this room had fifteen of them: the
+       owner's office now keeps its key light and lets the emissive fittings
+       carry the rest. */
+    g.add(new THREE.Object3D());
 
     /* ---- the wall behind him: walnut panels, a low credenza, a plant ---- */
     [-1, 1].forEach(function (side) {
@@ -2608,7 +2610,7 @@ export function createOfficeScene(canvas, options) {
     const moon = new THREE.DirectionalLight(0xc4d8ff, 1.45);
     moon.position.set(-15, 13, -7);
     moon.castShadow = true;
-    moon.shadow.mapSize.set(2048, 2048);
+    moon.shadow.mapSize.set(1024, 1024);
     moon.shadow.camera.left = -18;
     moon.shadow.camera.right = 18;
     moon.shadow.camera.top = 18;
@@ -2616,7 +2618,7 @@ export function createOfficeScene(canvas, options) {
     moon.shadow.camera.near = 1;
     moon.shadow.camera.far = 60;
     moon.shadow.bias = -0.0009;
-    moon.shadow.radius = 3;
+    moon.shadow.radius = 2;
     scene.add(moon);
     keyLight = moon;
 
@@ -2792,11 +2794,21 @@ export function createOfficeScene(canvas, options) {
 
   let down = null;
   function onPointerDown(event) {
-    down = { x: event.clientX, y: event.clientY, t: Date.now(), az: cam.az, el: cam.el };
+    down = {
+      x: event.clientX, y: event.clientY, t: Date.now(), az: cam.az, el: cam.el,
+      yaw: walkState.yaw, pitch: walkState.pitch,
+    };
     canvas.classList.add('dragging');
   }
   function onPointerMove(event) {
     if (down) {
+      if (walking) {
+        /* on foot, the drag turns his head; the same gesture that orbits the
+           room from the fixed camera */
+        walkState.yaw = down.yaw - (event.clientX - down.x) * 0.0034;
+        walkState.pitch = Math.max(-1.1, Math.min(1.1, down.pitch - (event.clientY - down.y) * 0.0030));
+        return;
+      }
       cam.az = down.az - (event.clientX - down.x) * 0.006;
       cam.el = Math.max(0.24, Math.min(1.15, down.el + (event.clientY - down.y) * 0.004));
       placeCamera();
@@ -2818,10 +2830,19 @@ export function createOfficeScene(canvas, options) {
     const quick = Date.now() - down.t < 500;
     down = null;
     if (moved > 8 || !quick) return;
-    onSelect(pickAt(event.clientX, event.clientY));
+    const picked = pickAt(event.clientX, event.clientY);
+    if (picked) exitWalk();
+    onSelect(picked);
   }
   function onWheel(event) {
     event.preventDefault();
+    if (walking) {
+      /* a step forward or back, along the way he is facing */
+      const step = -Math.sign(event.deltaY) * 0.7;
+      walkState.pos.x += -Math.sin(walkState.yaw) * step;
+      walkState.pos.z += -Math.cos(walkState.yaw) * step;
+      return;
+    }
     cam.dist = Math.max(MIN_DIST, Math.min(MAX_DIST, cam.dist + Math.sign(event.deltaY) * 1.6));
     placeCamera();
   }
@@ -2892,9 +2913,147 @@ export function createOfficeScene(canvas, options) {
     }
   }
 
+  /* ---------------------------------------------------------- walk mode
+     The camera can leave its rails. WASD or the arrow keys put the camera on
+     the floor at eye height, the drag that normally orbits turns the head
+     instead, and a click on a person still flies to them and opens the panel.
+     Collision is the room box: he cannot leave the floor or pass a wall, and
+     the floor is flat, so there is nothing to fall through. */
+  let walking = false;
+  const walkState = {
+    pos: new THREE.Vector3(),
+    yaw: 0,
+    pitch: 0,
+    keys: { w: false, a: false, s: false, d: false, shift: false },
+  };
+
+  function enterWalk() {
+    if (walking) return;
+    walking = true;
+    walkState.pos.copy(camera.position);
+    walkState.pos.y = EYE_HEIGHT;
+    const d = new THREE.Vector3();
+    camera.getWorldDirection(d);
+    walkState.yaw = Math.atan2(-d.x, -d.z);
+    walkState.pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
+    if (canvas) canvas.classList.add('walking');
+    if (typeof onWalkChange === 'function') onWalkChange(true);
+  }
+
+  function exitWalk() {
+    if (!walking) return;
+    walking = false;
+    /* hand the rig back from wherever he is standing, so the orbit resumes
+       around the point he was looking at instead of jumping home */
+    const flat = Math.hypot(camera.position.x - target.x, camera.position.z - target.z);
+    cam.az = Math.atan2(camera.position.x - target.x, camera.position.z - target.z);
+    cam.el = Math.atan2(camera.position.y - target.y, flat);
+    cam.dist = Math.max(MIN_DIST, Math.min(MAX_DIST, camera.position.distanceTo(target)));
+    camGoal.dist = null;
+    camGoal.el = null;
+    if (canvas) canvas.classList.remove('walking');
+    if (typeof onWalkChange === 'function') onWalkChange(false);
+  }
+
+  function stepWalk(dt) {
+    const k = walkState.keys;
+    const fwd = (k.w ? 1 : 0) - (k.s ? 1 : 0);
+    const side = (k.d ? 1 : 0) - (k.a ? 1 : 0);
+    if (fwd || side) {
+      const speed = WALK_SPEED * (k.shift ? 1.7 : 1);
+      const sin = Math.sin(walkState.yaw);
+      const cos = Math.cos(walkState.yaw);
+      const dx = -sin * fwd + cos * side;
+      const dz = -cos * fwd - sin * side;
+      const len = Math.hypot(dx, dz) || 1;
+      walkState.pos.x += (dx / len) * speed * dt;
+      walkState.pos.z += (dz / len) * speed * dt;
+    }
+    const mx = ROOM.w / 2 - 0.55;
+    const mz = ROOM.d / 2 - 0.55;
+    walkState.pos.x = Math.max(-mx, Math.min(mx, walkState.pos.x));
+    walkState.pos.z = Math.max(-mz, Math.min(mz, walkState.pos.z));
+    walkState.pos.y = EYE_HEIGHT;
+    camera.position.copy(walkState.pos);
+    const cp = Math.cos(walkState.pitch);
+    camera.lookAt(
+      walkState.pos.x - Math.sin(walkState.yaw) * cp,
+      walkState.pos.y + Math.sin(walkState.pitch),
+      walkState.pos.z - Math.cos(walkState.yaw) * cp,
+    );
+  }
+
+  const MOVE_KEYS = {
+    KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd',
+    ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd',
+  };
+
+  function onKeyDown(event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.code === 'Escape') { exitWalk(); return; }
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      walkState.keys.shift = true;
+      return;
+    }
+    const k = MOVE_KEYS[event.code];
+    if (!k) return;
+    event.preventDefault();
+    walkState.keys[k] = true;
+    enterWalk();
+  }
+
+  function onKeyUp(event) {
+    if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+      walkState.keys.shift = false;
+      return;
+    }
+    const k = MOVE_KEYS[event.code];
+    if (k) walkState.keys[k] = false;
+  }
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
   let frames = 0;
-  let perfDone = false;
+  /* ?nogov=1 pins the quality for a screenshot: the governor is a live-frame
+     control and there is nothing live about a headless still. */
+  let perfDone = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nogov');
   let raf = 0;
+  let perfAccum = 0;
+  let goodStreak = 0;
+  let lastFps = 0;
+  let qLevel = 0;
+
+  /* The ladder, best first. Each rung is a whole quality state, so stepping is
+     one assignment rather than a pile of ifs scattered through the loop. */
+  const Q_STEPS = [
+    { label: 'full', dpr: DPR_CAP, ssao: true, bokeh: true, smaa: true, bloom: true, shadows: true },
+    { label: 'no-dof', dpr: DPR_CAP, ssao: true, bokeh: false, smaa: true, bloom: true, shadows: true },
+    { label: 'no-ssao', dpr: DPR_CAP, ssao: false, bokeh: false, smaa: true, bloom: true, shadows: true },
+    { label: 'dpr-1', dpr: 1.0, ssao: false, bokeh: false, smaa: true, bloom: true, shadows: true },
+    { label: 'no-smaa', dpr: 1.0, ssao: false, bokeh: false, smaa: false, bloom: true, shadows: true },
+    { label: 'lean', dpr: 0.85, ssao: false, bokeh: false, smaa: false, bloom: true, shadows: false },
+    { label: 'floor', dpr: 0.7, ssao: false, bokeh: false, smaa: false, bloom: false, shadows: false },
+  ];
+
+  function applyQuality(level) {
+    const step = Q_STEPS[Math.max(0, Math.min(Q_STEPS.length - 1, level))];
+    qLevel = level;
+    const pp = post.passes;
+    if (pp.ssao) pp.ssao.enabled = step.ssao;
+    if (pp.bokeh) pp.bokeh.enabled = step.bokeh;
+    if (pp.smaa) pp.smaa.enabled = step.smaa;
+    if (pp.bloom) pp.bloom.enabled = step.bloom;
+    if (keyLight) keyLight.castShadow = step.shadows;
+    renderer.shadowMap.enabled = step.shadows;
+    if (Math.abs(renderer.getPixelRatio() - step.dpr) > 0.01) {
+      renderer.setPixelRatio(step.dpr);
+      const rect = canvas.getBoundingClientRect();
+      renderer.setSize(Math.round(rect.width), Math.round(rect.height), false);
+      post.setSize(Math.round(rect.width * step.dpr), Math.round(rect.height * step.dpr));
+    }
+    post.setQuality(step.ssao && step.bokeh && step.smaa ? 'high' : 'low');
+  }
 
   function animate() {
     raf = requestAnimationFrame(animate);
@@ -2902,7 +3061,7 @@ export function createOfficeScene(canvas, options) {
     const t = clock.elapsedTime;
 
     /* the camera easing toward wherever it was sent */
-    if (camGoal.dist !== null || camGoal.el !== null || !camGoal.target.equals(target)) {
+    if (!walking && (camGoal.dist !== null || camGoal.el !== null || !camGoal.target.equals(target))) {
       const k = 1 - Math.exp(-dt * 3.2);
       target.lerp(camGoal.target, k);
       if (camGoal.dist !== null) cam.dist += (camGoal.dist - cam.dist) * k;
@@ -2919,18 +3078,31 @@ export function createOfficeScene(canvas, options) {
       placeCamera();
     }
 
-    /* one look at the frame rate: a laptop that cannot hold 26fps loses the
-       shadows and the extra pixels rather than the whole screen */
+    /* ---- walk mode: the camera on foot, not on rails ---- */
+    if (walking) stepWalk(dt);
+
+    /* ---- the frame-rate governor ----
+       One look at the clock every 1.2s, not every frame. It steps down a
+       defined ladder when the frame is slow and back up when there is room,
+       so a laptop loses depth of field before it loses the room. */
     if (!perfDone) {
       frames++;
-      if (t > 2.5) {
-        if (frames / t < 26 && keyLight) {
-          keyLight.castShadow = false;
-          renderer.setPixelRatio(1);
-          renderer.shadowMap.enabled = false;
-          post.setQuality('low');
+      perfAccum += dt;
+      if (perfAccum >= 1.2) {
+        const fps = frames / perfAccum;
+        frames = 0;
+        perfAccum = 0;
+        if (fps < (walking ? 50 : 42) && qLevel < Q_STEPS.length - 1) {
+          applyQuality(qLevel + 1);
+          goodStreak = 0;
+        } else if (fps > 56 && qLevel > 0) {
+          goodStreak++;
+          if (goodStreak >= 3) { applyQuality(qLevel - 1); goodStreak = 0; }
+        } else if (fps <= 56) {
+          goodStreak = 0;
         }
-        perfDone = true;
+        lastFps = fps;
+        if (window.__nxPerf) window.__nxPerf.fps = fps;
       }
     }
 
@@ -3136,7 +3308,12 @@ camGoal.el = 0.17;
     },
     /* A camera preset, for a still: the room, two desks side by side, the
        meeting room. Used by the screenshot harness and by the owner panel. */
+    /* free navigation, driven by the keys, the hint, or a button in the UI */
+    startWalk: function () { enterWalk(); },
+    stopWalk: function () { exitWalk(); },
+    isWalking: function () { return walking; },
     setView: function (name) {
+      exitWalk();
       if (name === 'desks') {
         camGoal.target.set(-5.9, 1.05, -0.6);
         camGoal.dist = 4.6;
@@ -3169,6 +3346,8 @@ camGoal.el = 0.17;
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
       disposables.forEach(function (item) {
         if (item && typeof item.dispose === 'function') item.dispose();
       });

@@ -49,6 +49,13 @@
   backdrop-filter: blur(10px);
 }
 
+.office-walk-hint {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  opacity: 0.72;
+}
+
 .office-pill {
   display: inline-flex;
   align-items: center;
