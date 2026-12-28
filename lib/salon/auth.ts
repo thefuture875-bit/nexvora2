@@ -54,7 +54,7 @@ export async function currentUser(): Promise<SalonUser | null> {
   return row;
 }
 
-async function lookupById(id: string): Promise<SalonUser | null> {
+async function lookupById(id: string): Promise<(SalonUser & { active: boolean }) | null> {
   const client = await getPool().connect();
   try {
     await client.query('begin');
@@ -78,6 +78,7 @@ async function lookupById(id: string): Promise<SalonUser | null> {
       displayName: row.display_name,
       role: row.role,
       staffId: row.staff_id,
+      active: row.active,
     };
   } catch {
     await client.query('rollback').catch(() => undefined);

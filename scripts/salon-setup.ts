@@ -7,7 +7,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Client } from 'pg';
+import { Client, type PoolClient } from 'pg';
 import { hashPassword } from '../lib/salon/crypto.ts';
 import { provisionSalon } from '../lib/salon/provision.ts';
 import { withSalon } from '../lib/salon/db.ts';
@@ -49,7 +49,7 @@ const existing = await client.query<{ id: string }>("select id from salon.salons
 let salonId = existing.rows[0]?.id;
 let branchId: string;
 if (!salonId) {
-  const provisioned = await provisionSalon(client, {
+  const provisioned = await provisionSalon(client as unknown as PoolClient, {
     slug: 'ahmed-youssef',
     name: 'صالون أحمد يوسف',
     address: '٢٧ شارع مصطفى النحاس، مدينة نصر، القاهرة',
