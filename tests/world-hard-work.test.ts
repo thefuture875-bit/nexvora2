@@ -169,3 +169,12 @@ test('a rounded division is not an invented figure', async () => {
   // A figure a percent away from any arithmetic is still caught.
   assert.deepEqual(unsourcedFigures('الإنفاق الأسبوعي 1,250 جنيه.', record), ['1250']);
 });
+
+test('a number used as an index is a label, not a figure', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'ميزانية 4,000 جنيه ومدة 6 أسابيع.';
+  for (const line of ['الأسبوع 2: 666.67 جنيه.', 'week 3: 666.67 EGP', 'tier 2: 4,000 EGP']) {
+    assert.deepEqual(unsourcedFigures(line, record), [], `${line} was flagged`);
+  }
+  assert.deepEqual(unsourcedFigures('نحتاج 2 مصممين.', record), ['2']);
+});

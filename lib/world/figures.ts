@@ -82,6 +82,9 @@ export function figures(text: string): string[] {
   const cleaned = toLatin(text)
     // A list or section marker is a label, not a quantity.
     .replace(/^[ \t]*\(?\d{1,2}[.)\-][ \t]/gm, ' ')
+    // So is a number used as an index after the word for the thing it indexes:
+    // "الأسبوع 2", "week 3", "tier 2". It names a row, it does not count anything.
+    .replace(/(?:الأسبوع|الاسبوع|الشهر|اليوم|المرحلة|البند|الخطوة|السيناريو|أسبوع|شهر|يوم|week|month|day|phase|step|item|scenario|tier|part|section)\s+\d{1,2}\b/giu, ' ')
     // Digits glued to letters are a name or a version, not a quantity.
     .replace(/[\p{L}]\d+(?:\.\d+)*|\d+[\p{L}]/gu, ' ');
   const found = cleaned.match(/\d[\d,]*(?:\.\d+)?/g) ?? [];
