@@ -9,8 +9,9 @@ type ServiceTile = { id: string; nameAr: string; nameEn: string; price: number; 
 type ProductTile = { id: string; nameAr: string; nameEn: string; price: number; qty: number };
 type Person = { id: string; name: string };
 type ClientOption = { id: string; name: string; phone: string };
+type PackageTile = { id: string; nameAr: string; nameEn: string; price: number; services: string };
 
-type CartLine = { key: string; kind: 'service' | 'product'; refId: string; nameAr: string; nameEn: string; price: number; qty: number; staffId: string | null };
+type CartLine = { key: string; kind: 'service' | 'product' | 'package'; refId: string; nameAr: string; nameEn: string; price: number; qty: number; staffId: string | null };
 
 const QUEUE_KEY = 'salon_offline_sales_v1';
 
@@ -20,6 +21,7 @@ export default function PosTerminal({
   products,
   staff,
   clients,
+  packages,
   discountLimit,
   taxEnabled,
   taxRate,
@@ -31,13 +33,14 @@ export default function PosTerminal({
   products: ProductTile[];
   staff: Person[];
   clients: ClientOption[];
+  packages: PackageTile[];
   discountLimit: number;
   taxEnabled: boolean;
   taxRate: number;
   shiftOpen: boolean;
   cashierName: string;
 }) {
-  const [tab, setTab] = useState<'services' | 'products'>('services');
+  const [tab, setTab] = useState<'services' | 'products' | 'packages'>('services');
   const [query, setQuery] = useState('');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [clientId, setClientId] = useState('');
@@ -110,6 +113,16 @@ export default function PosTerminal({
       const existing = current.find((line) => line.kind === 'service' && line.refId === service.id);
       if (existing) return current.map((line) => (line === existing ? { ...line, qty: line.qty + 1 } : line));
       return [...current, { key: `${service.id}-${Date.now()}`, kind: 'service', refId: service.id, nameAr: service.nameAr, nameEn: service.nameEn, price: service.price, qty: 1, staffId: service.staffIds[0] ?? null }];
+    });
+  }
+
+  function addPackage(pack: PackageTile) {
+    setError('');
+    setDone(null);
+    setCart((current) => {
+      const existing = current.find((line) => line.kind === 'package' && line.refId === pack.id);
+      if (existing) return current.map((line) => (line === existing ? { ...line, qty: line.qty + 1 } : line));
+      return [...current, { key: `${pack.id}-${Date.now()}`, kind: 'package', refId: pack.id, nameAr: pack.nameAr, nameEn: pack.nameEn, price: pack.price, qty: 1, staffId: null }];
     });
   }
 
@@ -219,6 +232,7 @@ export default function PosTerminal({
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'services'} onClick={() => setTab('services')}>{t(lang, 'services')}</button>
           <button role="tab" aria-selected={tab === 'products'} onClick={() => setTab('products')}>{t(lang, 'products')}</button>
+          <button role="tab" aria-selected={tab === 'packages'} onClick={() => setTab('packages')}>{t(lang, 'packages')}</button>
           <div style={{ flex: 1 }} />
           <div style={{ padding: '7px 0', width: 220 }}>
             <input placeholder={t(lang, 'search')} value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -230,6 +244,13 @@ export default function PosTerminal({
                 <button key={service.id} className="tile" onClick={() => addService(service)} type="button">
                   <div className="t-name">{lang === 'ar' ? service.nameAr : service.nameEn}</div>
                   <div className="t-meta"><span>{money(service.price)}</span><span className="num">{service.duration}′</span></div>
+                </button>
+              ))
+            : tab === 'packages'
+            ? packages.map((pack) => (
+                <button key={pack.id} className="tile" onClick={() => addPackage(pack)} type="button">
+                  <div className="t-name">{lang === 'ar' ? pack.nameAr : pack.nameEn}</div>
+                  <div className="t-meta"><span>{money(pack.price)}</span><span style={{ fontSize: '.7rem' }}>{pack.services}</span></div>
                 </button>
               ))
             : filteredProducts.map((product) => (

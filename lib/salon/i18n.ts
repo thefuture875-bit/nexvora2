@@ -238,6 +238,21 @@ const AR: Record<string, string> = {
   noPermission: 'لا تملك صلاحية لهذا الإجراء.',
   barberOwnOnly: 'الحلاق يرى جدوله فقط.',
   today: 'اليوم',
+  resources: 'الغرف والمرافق',
+  packages: 'الباقات',
+  package: 'باقة',
+  resourceBusy: 'لا يوجد مورد متاح في هذا الوقت. جرّب وقتًا آخر.',
+  utilisation: 'إشغال الموارد',
+  cafe: 'الكافيه',
+  kind_therapist: 'الحلاقون والأخصائيون',
+  kind_chair: 'الكراسي',
+  kind_room: 'غرف العلاج',
+  kind_sauna: 'الساونا',
+  kind_jacuzzi: 'الجاكوزي',
+  kind_vip: 'غرف VIP',
+  kind_station: 'الكافيه',
+  bookedMinutes: 'دقائق محجوزة',
+  addResource: 'إضافة مورد',
 };
 
 const EN: Record<string, string> = {
@@ -305,6 +320,21 @@ const EN: Record<string, string> = {
   role: 'Role', role_platform: 'Platform owner', role_owner: 'Owner', role_manager: 'Manager', role_barber: 'Barber',
   role_reception: 'Reception', noPermission: 'You do not have permission for that.', barberOwnOnly: 'A barber sees only their own schedule.',
   today: 'Today',
+  resources: 'Rooms & facilities',
+  packages: 'Packages',
+  package: 'Package',
+  resourceBusy: 'Nothing is free at that time. Try another slot.',
+  utilisation: 'Resource utilisation',
+  cafe: 'Cafe',
+  kind_therapist: 'Barbers & therapists',
+  kind_chair: 'Chairs',
+  kind_room: 'Treatment rooms',
+  kind_sauna: 'Sauna',
+  kind_jacuzzi: 'Jacuzzi',
+  kind_vip: 'VIP rooms',
+  kind_station: 'Cafe',
+  bookedMinutes: 'Booked minutes',
+  addResource: 'Add resource',
 };
 
 export function t(lang: Lang, key: string): string {

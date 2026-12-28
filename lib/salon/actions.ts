@@ -61,7 +61,7 @@ export async function approveManagerAction(formData: FormData): Promise<Result> 
   return { ok: true };
 }
 
-type SaleItem = { kind: 'service' | 'product'; refId: string; qty: number; staffId?: string | null };
+type SaleItem = { kind: 'service' | 'product' | 'package'; refId: string; qty: number; staffId?: string | null };
 type SaleInput = {
   clientId?: string | null;
   clientName?: string;
@@ -93,7 +93,7 @@ export async function createSale(input: SaleInput): Promise<Result> {
 
     // Prices come from the database, never from the browser.
     let subtotal = 0;
-    const priced: Array<{ kind: 'service' | 'product'; refId: string; nameAr: string; nameEn: string; price: number; qty: number; staffId: string | null }> = [];
+    const priced: Array<{ kind: 'service' | 'product' | 'package'; refId: string; nameAr: string; nameEn: string; price: number; qty: number; staffId: string | null }> = [];
     for (const item of input.items) {
       if (item.kind === 'service') {
         const service = await one<{ name_ar: string; name_en: string; price: string }>(client, 'select name_ar, name_en, price from salon.services where id = $1', [item.refId]);
@@ -101,6 +101,12 @@ export async function createSale(input: SaleInput): Promise<Result> {
         const price = Number(service.price);
         subtotal += price * Math.max(1, item.qty);
         priced.push({ kind: 'service', refId: item.refId, nameAr: service.name_ar, nameEn: service.name_en, price, qty: Math.max(1, item.qty), staffId: item.staffId ?? null });
+      } else if (item.kind === 'package') {
+        const pack = await one<{ name_ar: string; name_en: string; price: string }>(client, 'select name_ar, name_en, price from salon.packages where id = $1 and active', [item.refId]);
+        if (!pack) continue;
+        const price = Number(pack.price);
+        subtotal += price * Math.max(1, item.qty);
+        priced.push({ kind: 'package', refId: item.refId, nameAr: pack.name_ar, nameEn: pack.name_en, price, qty: Math.max(1, item.qty), staffId: item.staffId ?? null });
       } else {
         const product = await one<{ name_ar: string; name_en: string; price: string; qty: number }>(client, 'select name_ar, name_en, price, qty from salon.products where id = $1', [item.refId]);
         if (!product) continue;
@@ -174,11 +180,15 @@ export async function createSale(input: SaleInput): Promise<Result> {
       await client.query(
         `insert into salon.invoice_items (salon_id, invoice_id, kind, ref_id, name_ar, name_en, unit_price, qty, line_total, staff_id)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [salonId, invoice.id, item.kind, item.refId, item.nameAr, item.nameEn, item.price, item.qty, item.price * item.qty, item.staffId],
+        [salonId, invoice.id, item.kind === 'product' ? 'product' : 'service', item.refId, item.nameAr, item.nameEn, item.price, item.qty, item.price * item.qty, item.staffId],
       );
       if (item.kind === 'product') {
         await client.query('update salon.products set qty = greatest(0, qty - $2) where id = $1', [item.refId, item.qty]);
       }
+      await client.query(
+        'update salon.invoice_items set revenue_category = $2 where invoice_id = $1 and ref_id = $3',
+        [invoice.id, item.kind === 'product' ? 'retail' : 'treatment', item.refId],
+      );
     }
     return { ok: true, invoiceId: invoice.id, number, total: String(total) };
   });
@@ -230,13 +240,40 @@ export async function createBookingAction(formData: FormData): Promise<void> {
     if (!service || !branch) return 'required';
     const start = new Date(`${date}T${time}:00+02:00`);
     const end = new Date(start.getTime() + service.duration_min * 60000);
-    const clash = await one<{ id: string }>(
-      client,
-      `select id from salon.bookings where staff_id = $1 and status not in ('canceled','canceled_after_start','no_show')
-        and starts_at < $3 and ends_at > $2 limit 1`,
-      [staffId, start.toISOString(), end.toISOString()],
-    );
-    if (clash) return 'slotTaken';
+
+    // Every kind this service needs must have one unit free for the whole slot.
+    const kinds = await many<{ kind: string }>(client, 'select kind from salon.service_resources where service_id = $1', [serviceId]);
+    const needed = kinds.map((row) => row.kind);
+    const chosen: string[] = [];
+    if (needed.includes('therapist')) {
+      const therapist = await one<{ id: string }>(
+        client,
+        `select r.id from salon.resources r
+          where r.kind = 'therapist' and r.active and r.staff_id = $4
+          limit 1`,
+        [start.toISOString(), end.toISOString(), salonId, staffId],
+      );
+      if (therapist) chosen.push(therapist.id);
+      else return 'slotTaken';
+    }
+    for (const kind of needed.filter((value) => value !== 'therapist')) {
+      const free = await one<{ id: string }>(
+        client,
+        `select r.id from salon.resources r
+          where r.kind = $3 and r.active
+            and not exists (
+              select 1 from salon.booking_resources br
+                join salon.bookings b on b.id = br.booking_id
+               where br.resource_id = r.id
+                 and b.status not in ('canceled', 'canceled_after_start', 'no_show')
+                 and b.starts_at < $2::timestamptz and b.ends_at > $1::timestamptz)
+          order by r.sort_order, r.name limit 1`,
+        [start.toISOString(), end.toISOString(), kind],
+      );
+      if (!free) return 'resourceBusy';
+      chosen.push(free.id);
+    }
+
     let targetClient = clientId;
     if (!targetClient) {
       const created = await one<{ id: string }>(
@@ -246,11 +283,16 @@ export async function createBookingAction(formData: FormData): Promise<void> {
       );
       targetClient = created?.id ?? '';
     }
-    await client.query(
+    const booking = await one<{ id: string }>(
+      client,
       `insert into salon.bookings (salon_id, branch_id, client_id, staff_id, service_id, starts_at, ends_at, status, price, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,'confirmed',$8,$9)`,
+       values ($1,$2,$3,$4,$5,$6,$7,'confirmed',$8,$9) returning id`,
       [salonId, branch.id, targetClient, staffId, serviceId, start.toISOString(), end.toISOString(), Number(service.price), user.id],
     );
+    if (!booking) return 'serverError';
+    for (const resourceId of chosen) {
+      await client.query('insert into salon.booking_resources (salon_id, booking_id, resource_id) values ($1,$2,$3) on conflict do nothing', [salonId, booking.id, resourceId]);
+    }
     return 'ok';
   });
   revalidatePath('/salon/bookings');

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import Shell from '@/components/salon/Shell';
 import PosTerminal from '@/components/salon/PosTerminal';
 import { currentUser } from '@/lib/salon/auth';
-import { getSalon, listClients, listInvoices, listProducts, listServices, listStaff, openShift } from '@/lib/salon/repo';
+import { getSalon, listClients, listInvoices, listPackages, listProducts, listServices, listStaff, openShift } from '@/lib/salon/repo';
 import { formatMoney, formatTime, LANG_COOKIE, parseLang, t } from '@/lib/salon/i18n';
 
 export const dynamic = 'force-dynamic';
@@ -19,8 +19,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   const lang = parseLang(jar.get(LANG_COOKIE)?.value);
   const salonId = user.salonId;
 
-  const [context, services, products, staff, clients, shift, invoices] = await Promise.all([
-    getSalon(salonId), listServices(salonId), listProducts(salonId), listStaff(salonId), listClients(salonId), openShift(salonId), listInvoices(salonId, params.q ?? ''),
+  const [context, services, products, staff, clients, shift, invoices, packages] = await Promise.all([
+    getSalon(salonId), listServices(salonId), listProducts(salonId), listStaff(salonId), listClients(salonId), openShift(salonId), listInvoices(salonId, params.q ?? ''), listPackages(salonId),
   ]);
 
   return (
@@ -40,6 +40,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         products={products.map((product) => ({ id: product.id, nameAr: product.name_ar, nameEn: product.name_en, price: Number(product.price), qty: product.qty }))}
         staff={staff.map((person) => ({ id: person.id, name: person.name }))}
         clients={clients.map((client) => ({ id: client.id, name: client.name, phone: client.phone }))}
+        packages={packages.map((pack) => ({ id: pack.id, nameAr: pack.name_ar, nameEn: pack.name_en, price: Number(pack.price), services: pack.services }))}
         discountLimit={Number(context?.salon.discount_limit_percent ?? 10)}
         taxEnabled={Boolean(context?.salon.tax_enabled)}
         taxRate={Number(context?.salon.tax_rate ?? 0)}

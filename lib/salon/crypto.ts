@@ -9,7 +9,7 @@ export const MIN_PASSWORD_LENGTH = 8;
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 const VERSION = 's1';
 
-export type Role = 'platform' | 'owner' | 'manager' | 'barber' | 'reception';
+export type Role = 'platform' | 'chairman' | 'partner' | 'owner' | 'manager' | 'barber' | 'reception';
 export type SalonUser = {
   id: string;
   salonId: string | null;
@@ -79,7 +79,12 @@ export function readSessionValue(value: string | undefined | null, secret: strin
   return { id: userId, salonId: salonId === '-' ? null : salonId, username: '', displayName: '', role: role as Role, staffId: null };
 }
 
-const RANK: Record<Role, number> = { platform: 0, owner: 4, manager: 3, reception: 2, barber: 1 };
+/**
+ * Operational rank. A partner deliberately ranks at zero: they see money and
+ * nothing else, so every operational check refuses them by default rather than
+ * needing to remember they exist.
+ */
+const RANK: Record<Role, number> = { platform: 0, partner: 0, chairman: 5, owner: 4, manager: 3, reception: 2, barber: 1 };
 
 export function can(user: SalonUser | null, minimum: Role): boolean {
   if (!user) return false;
@@ -89,4 +94,21 @@ export function can(user: SalonUser | null, minimum: Role): boolean {
 
 export function isPlatform(user: SalonUser | null): boolean {
   return user?.role === 'platform';
+}
+
+/** Who may see money: the owners, the chairman, and the partners who own the money and nothing else. */
+export function canSeeMoney(user: SalonUser | null): boolean {
+  if (!user) return false;
+  return ['owner', 'manager', 'chairman', 'partner'].includes(user.role);
+}
+
+/** A partner gets the numbers, not the customer list. */
+export function canSeeClients(user: SalonUser | null): boolean {
+  if (!user) return false;
+  return user.role !== 'partner';
+}
+
+/** Partners cannot take money, void an invoice, change a price, edit staff or touch settings. */
+export function isReadOnlyPartner(user: SalonUser | null): boolean {
+  return user?.role === 'partner';
 }

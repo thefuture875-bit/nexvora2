@@ -3,22 +3,24 @@ import { logoutAction, setLangAction } from '@/lib/salon/actions';
 import { t, type Lang } from '@/lib/salon/i18n';
 import type { SalonUser } from '@/lib/salon/crypto';
 
+const DESK = ['chairman', 'owner', 'manager'];
 const ITEMS: Array<{ key: string; href: string; roles: string[] }> = [
-  { key: 'dashboard', href: '/salon', roles: ['owner', 'manager', 'reception', 'barber'] },
-  { key: 'pos', href: '/salon/pos', roles: ['owner', 'manager', 'reception'] },
-  { key: 'bookings', href: '/salon/bookings', roles: ['owner', 'manager', 'reception', 'barber'] },
-  { key: 'clients', href: '/salon/clients', roles: ['owner', 'manager', 'reception', 'barber'] },
-  { key: 'staff', href: '/salon/staff', roles: ['owner', 'manager', 'barber'] },
-  { key: 'inventory', href: '/salon/inventory', roles: ['owner', 'manager'] },
-  { key: 'reports', href: '/salon/reports', roles: ['owner', 'manager', 'barber'] },
-  { key: 'shift', href: '/salon/shift', roles: ['owner', 'manager', 'reception'] },
-  { key: 'settings', href: '/salon/settings', roles: ['owner', 'manager', 'reception'] },
+  { key: 'dashboard', href: '/salon', roles: [...DESK, 'partner', 'reception', 'barber'] },
+  { key: 'pos', href: '/salon/pos', roles: [...DESK, 'reception'] },
+  { key: 'bookings', href: '/salon/bookings', roles: [...DESK, 'reception', 'barber'] },
+  { key: 'clients', href: '/salon/clients', roles: [...DESK, 'reception', 'barber'] },
+  { key: 'staff', href: '/salon/staff', roles: [...DESK, 'barber'] },
+  { key: 'inventory', href: '/salon/inventory', roles: DESK },
+  { key: 'reports', href: '/salon/reports', roles: [...DESK, 'partner', 'barber'] },
+  { key: 'resources', href: '/salon/resources', roles: [...DESK, 'reception'] },
+  { key: 'shift', href: '/salon/shift', roles: [...DESK, 'reception'] },
+  { key: 'settings', href: '/salon/settings', roles: [...DESK, 'reception'] },
   { key: 'salons', href: '/salon/salons', roles: ['platform'] },
 ];
 
 const ICONS: Record<string, string> = {
   dashboard: '◧', pos: '₪', bookings: '🗓', clients: '👤', staff: '✂', inventory: '📦',
-  reports: '📊', shift: '💵', settings: '⚙', salons: '🏷',
+  reports: '📊', shift: '💵', settings: '⚙', salons: '🏷', resources: '🛋',
 };
 
 export default function Shell({
