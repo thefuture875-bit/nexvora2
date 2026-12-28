@@ -637,6 +637,14 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
         await repository.setTaskVerdict(reviewCall.task.id, review.verdict, reviewer.id, summary);
         await repository.setTaskVerdict(current.id, review.verdict, reviewer.id, summary);
         if (review.verdict === 'pass') {
+          // A pass that carries a named assumption is not a verified answer: the
+          // deliverable is usable, but it rests on something nobody supplied.
+          if (review.assumptions.length) {
+            verdict = 'unverified';
+            note = [summary, `${review.assumptions.length} assumption(s) flagged in the deliverable`].filter(Boolean).join(' · ');
+            await repository.setTaskVerdict(current.id, 'unverified', reviewer.id, note);
+            break;
+          }
           verdict = 'pass';
           note = [note, summary].filter(Boolean).join(' · ');
           break;
