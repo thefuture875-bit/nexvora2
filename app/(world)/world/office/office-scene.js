@@ -3020,9 +3020,10 @@ export function createOfficeScene(canvas, options) {
   let perfDone = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nogov');
   let raf = 0;
   let perfAccum = 0;
+  let perfLast = 0;
   let goodStreak = 0;
   let lastFps = 0;
-  let qLevel = 0;
+  let qLevel = 1;
 
   /* The ladder, best first. Each rung is a whole quality state, so stepping is
      one assignment rather than a pile of ifs scattered through the loop. */
@@ -3086,9 +3087,16 @@ export function createOfficeScene(canvas, options) {
        defined ladder when the frame is slow and back up when there is room,
        so a laptop loses depth of field before it loses the room. */
     if (!perfDone) {
+      /* real elapsed time, not the clamped frame delta: a frame that took two
+         seconds must count as two seconds, or a slow machine never trips the
+         governor at all */
+      const nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (!perfLast) perfLast = nowMs;
+      const elapsed = (nowMs - perfLast) / 1000;
+      perfLast = nowMs;
       frames++;
-      perfAccum += dt;
-      if (perfAccum >= 1.2) {
+      perfAccum += elapsed;
+      if (perfAccum >= 1.0) {
         const fps = frames / perfAccum;
         frames = 0;
         perfAccum = 0;
@@ -3227,6 +3235,7 @@ export function createOfficeScene(canvas, options) {
   readFontFamily();
   resize();
   placeCamera();
+  applyQuality(qLevel);
   animate();
 
   chars.forEach(function (ch, i) {
