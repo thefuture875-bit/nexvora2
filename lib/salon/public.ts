@@ -110,9 +110,14 @@ export type BookingResult = { ok: true; token: string } | { ok: false; error: 's
 /** The specialist a chosen therapist resource belongs to, if the booking holds one. */
 async function therapistFor(client: Parameters<typeof allocate>[0], kinds: string[], resources: string[]): Promise<string | null> {
   const index = kinds.indexOf('therapist');
-  if (index < 0) return null;
-  const row = await one<{ staff_id: string | null }>(client, 'select staff_id from salon.resources where id = $1', [resources[index]]);
-  return row?.staff_id ?? null;
+  if (index >= 0) {
+    const row = await one<{ staff_id: string | null }>(client, 'select staff_id from salon.resources where id = $1', [resources[index]]);
+    if (row?.staff_id) return row.staff_id;
+  }
+  // A jacuzzi or a sauna holds no specialist, but the booking still belongs to
+  // someone on the rota, so the desk's day view can show who is attending.
+  const fallback = await one<{ id: string }>(client, 'select id from salon.staff where active order by created_at limit 1', []);
+  return fallback?.id ?? null;
 }
 
 export async function createPublicBooking(input: {
@@ -163,6 +168,7 @@ export async function createPublicBooking(input: {
         const price = last ? Math.round((packagePrice - assigned) * 100) / 100 : Math.round(packagePrice * (component.price / listTotal) * 100) / 100;
         assigned = Math.round((assigned + price) * 100) / 100;
         const staffId = await therapistFor(client, component.kinds, line.resources);
+        if (!staffId) return { ok: false, error: 'failed' } as BookingResult;
         const booking = await one<{ id: string }>(
           client,
           `insert into salon.bookings (salon_id, branch_id, client_id, staff_id, service_id, starts_at, ends_at, status, price, source, public_token, package_id, group_id)
@@ -196,6 +202,7 @@ export async function createPublicBooking(input: {
     const chosen = await allocate(client, kinds, start, end);
     if (!chosen) return { ok: false, error: 'slotTaken' } as BookingResult;
     const staffId = await therapistFor(client, kinds, chosen);
+    if (!staffId) return { ok: false, error: 'failed' } as BookingResult;
 
     const booking = await one<{ id: string }>(
       client,
