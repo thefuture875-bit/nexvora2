@@ -267,17 +267,18 @@ export async function report(salonId: string, from: string, to: string, staffId 
     };
     const totals = await step('totals', () => one<{ sales: string; refunds: string; count: number; services: number }>(
       client,
-      `with period as (
-         select * from salon.invoices
-          where created_at >= $1::timestamptz and created_at < $2::timestamptz and status <> 'void'
-            and ($3::text is null or payment_method = $3::text)
-            and ($4::uuid is null or exists (select 1 from salon.invoice_items it where it.invoice_id = salon.invoices.id
-                                     and ($4::uuid is null or it.ref_id = $4::uuid) and ($5::uuid is null or it.staff_id = $5::uuid)))
-       )
-       select coalesce(sum(total), 0) as sales,
-              (select coalesce(sum(r.amount), 0) from salon.refunds r join period p on p.id = r.invoice_id) as refunds,
-              (select count(*)::int from period) as count,
-              (select count(*)::int from salon.invoice_items it join period p on p.id = it.invoice_id where it.kind = 'service') as services`,
+      `select
+         coalesce(sum(i.total), 0) as sales,
+         (select coalesce(sum(r.amount), 0) from salon.refunds r join salon.invoices i2 on i2.id = r.invoice_id
+           where i2.created_at >= $1::timestamptz and i2.created_at < $2::timestamptz and i2.status <> 'void') as refunds,
+         count(*)::int as count,
+         (select count(*)::int from salon.invoice_items it join salon.invoices i3 on i3.id = it.invoice_id
+           where i3.created_at >= $1::timestamptz and i3.created_at < $2::timestamptz and i3.status <> 'void' and it.kind = 'service') as services
+       from salon.invoices i
+      where i.created_at >= $1::timestamptz and i.created_at < $2::timestamptz and i.status <> 'void'
+        and ($3::text is null or i.payment_method = $3::text)
+        and ($4::uuid is null or exists (select 1 from salon.invoice_items it where it.invoice_id = i.id
+                 and ($4::uuid is null or it.ref_id = $4::uuid) and ($5::uuid is null or it.staff_id = $5::uuid)))`,
       [from, to, method || null, serviceId || null, staffId || null],
     ));
     const byBarber = await step('byBarber', () => many<{ name: string; total: string; count: number }>(
