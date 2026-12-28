@@ -323,7 +323,7 @@ function reportPrompt(input: { run: Run; plan: RunPlan; steps: readonly StepOutc
   const record = input.steps
     .map(
       (entry, index) =>
-        `${index + 1}. ${entry.step.title} — ${entry.employeeSlug} — ${entry.status}${entry.note ? ` (${entry.note})` : ''}\n${trim(entry.output ?? '(no output)', 1200)}`,
+        `${index + 1}. ${entry.step.title} — ${entry.employeeSlug} — ${entry.status}${entry.note ? ` (${entry.note})` : ''}\n${trim(entry.output ?? '(no output)', 4000)}`,
     )
     .join('\n\n');
   if (input.language === 'ar') {

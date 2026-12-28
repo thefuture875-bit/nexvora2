@@ -106,6 +106,7 @@ test('a step the director planned for himself is routed to the specialist who ow
     { employee: 'cfo', title: 'تحديد أسعار الباقات', instruction: 'حدد أسعار الباقات والتكلفة.', acceptance: 'e' },
   ];
   const second = routeSteps(misrouted, roster, 'e-ceo');
+  // Four matching words are enough to be sure; a weaker signal leaves the plan alone.
   assert.equal(second.steps[0].employee, 'cdo', 'design work leaves finance for the designer');
   assert.equal(second.steps[1].employee, 'cfo', 'a correct assignment is left alone');
 });
@@ -177,4 +178,13 @@ test('a number used as an index is a label, not a figure', async () => {
     assert.deepEqual(unsourcedFigures(line, record), [], `${line} was flagged`);
   }
   assert.deepEqual(unsourcedFigures('نحتاج 2 مصممين.', record), ['2']);
+});
+
+test('list structure is not a figure, and a priced offer still is', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'نطاق نظام إدارة صالون: الكاشير، الحجز، الموظفون، الحسابات، المخزون.';
+  const structured = ['1. الكاشير', '2) الحجز', '| 1 | جدول المستخدمين |', '| 2 | جدول الخدمات |', '3'].join('\n');
+  assert.deepEqual(unsourcedFigures(structured, record), [], 'structure was read as figures');
+  // A price in the same document is still a price.
+  assert.deepEqual(unsourcedFigures('1. الكاشير: 8,500 جنيه', record), ['8500']);
 });
