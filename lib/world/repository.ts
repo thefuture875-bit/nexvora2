@@ -1,4 +1,4 @@
-import type { Employee, LlmCall, NewEmployee, NewLlmCall, NewTask, Task, TaskFilter, TaskResult } from './types.ts';
+import type { Employee, LlmCall, NewEmployee, NewLlmCall, NewRun, NewTask, Run, RunPlan, RunResult, RunUsage, Task, TaskFilter, TaskResult, Verdict } from './types.ts';
 
 /**
  * Everything the rest of NEXVORA AI WORLD is allowed to know about storage.
@@ -22,6 +22,28 @@ export interface WorldRepository {
   completeTask(id: string, result: TaskResult): Promise<Task>;
   /** Fail a running task. Throws NotFoundError or InvalidTransitionError. */
   failTask(id: string, error: string): Promise<Task>;
+  /**
+   * Record what a reviewer decided about a task. This is not a status change:
+   * the task keeps its own lifecycle, and the verdict is what a run reads to
+   * decide whether the work may be called done.
+   */
+  setTaskVerdict(id: string, verdict: Verdict, reviewedBy: string | null, notes: string | null): Promise<Task>;
+  /** Every task of a run, oldest first, so a report reads in the order work happened. */
+  listRunTasks(runId: string): Promise<Task[]>;
+
+  createRun(input: NewRun): Promise<Run>;
+  getRun(id: string): Promise<Run | null>;
+  listRuns(limit?: number): Promise<Run[]>;
+  /** Move a queued run to running. Returns null when another caller already claimed it. */
+  claimRun(id: string): Promise<Run | null>;
+  /** Record the plan the run will follow. */
+  setRunPlan(id: string, plan: RunPlan): Promise<Run>;
+  /** Add one step's spend to the run's totals. */
+  addRunCost(id: string, usage: RunUsage): Promise<Run>;
+  /** Finish a running run with its report and how it ended. */
+  finishRun(id: string, result: RunResult): Promise<Run>;
+  /** Fail a running run. Throws NotFoundError or InvalidTransitionError. */
+  failRun(id: string, error: string): Promise<Run>;
 
   recordLlmCall(input: NewLlmCall): Promise<LlmCall>;
   listLlmCalls(taskId: string): Promise<LlmCall[]>;
