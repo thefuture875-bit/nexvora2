@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { currentUser } from '@/lib/salon/auth';
@@ -24,7 +25,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   return (
     <div style={{ padding: '26px 30px', display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
       <div className="row no-print" style={{ width: 'min(520px,100%)', justifyContent: 'space-between' }}>
-        <a className="btn" href="/salon/pos">{t(lang, 'back')}</a>
+        <Link className="btn" href="/salon/pos">{t(lang, 'back')}</Link>
         <a className="btn primary" href={`/salon/pos/receipt/${invoice.id}?print=1`} target="_blank" rel="noreferrer">{t(lang, 'print')}</a>
       </div>
       {query.r ? <div className="alert ok no-print" style={{ width: 'min(520px,100%)' }}>{t(lang, 'refundDone')}</div> : null}
