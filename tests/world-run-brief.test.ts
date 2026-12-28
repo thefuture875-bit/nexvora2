@@ -189,3 +189,28 @@ test('a cover that invents a figure is replaced, and the work is published anywa
   assert.equal(outcome.run?.verdict, 'unverified', 'a cover that could not be trusted is not a clean run');
   assert.equal(bodies.length, 5, 'the cover was re-run once with the reason attached');
 });
+
+test('a run whose steps are sections publishes both, not just the last', async () => {
+  const repository = new MemoryWorldRepository(SEED_EMPLOYEES);
+  const run = await repository.createRun({ title: 'Scope it', brief: 'Write the phase one scope.' });
+  const plan = JSON.stringify({
+    goal: 'A phase one scope',
+    steps: [
+      { employee: 'cfo', title: 'The screens', instruction: 'List the screens.', acceptance: 'Every screen.' },
+      { employee: 'coo', title: 'The edge cases', instruction: 'List the edge cases.', acceptance: 'Every edge case.' },
+    ],
+  });
+  const screens = 'Screen A: the fields, the actions and who may take them.\nScreen B: the same, for the till.';
+  const edges = 'Walk-in with no booking: the receptionist opens a quick ticket.\nNo-show: the slot is freed after the grace period.';
+  const { fetch } = scriptedFetch([
+    () => answer(plan),
+    () => answer(screens),
+    () => answer('{"verdict": "pass"}'),
+    () => answer(edges),
+    () => answer('{"verdict": "pass"}'),
+    () => answer('Both sections checked.'),
+  ]);
+  const outcome = await runBrief(run.id, { repository, fetch, env: ENV });
+  assert.ok(outcome.run?.output?.includes('Screen B'), 'the first step is published too');
+  assert.ok(outcome.run?.output?.includes('No-show'), 'and the second one');
+});

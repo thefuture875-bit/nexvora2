@@ -319,18 +319,36 @@ Their question for you: ${input.question}`;
 }
 
 /**
- * The work the owner reads, chosen from what passed review: the most complete
- * artefact the run produced, preferring the last step when it carries the whole
- * answer.
+ * The work the owner reads: every approved step, in order, unless a later step
+ * already carries what an earlier one wrote.
+ *
+ * A run's steps are usually its sections: one writes the screens, the next the
+ * edge cases, and both belong in the document. When a later step rewrites the
+ * whole deliverable (a final draft of the offer the first step costed), keeping
+ * both would publish two versions of the same table, so a step whose lines are
+ * mostly repeated further down is dropped.
  */
 export function approvedBody(steps: readonly StepOutcome[]): string {
   const written = steps.filter((entry) => (entry.output ?? '').trim().length > 0);
-  if (written.length === 0) return '';
-  const longest = written.reduce((best, entry) => ((entry.output ?? '').length > (best.output ?? '').length ? entry : best), written[0]);
-  const last = written[written.length - 1];
-  const lastLength = (last.output ?? '').trim().length;
-  const chosen = lastLength * 10 >= (longest.output ?? '').length * 6 ? last : longest;
-  return (chosen.output ?? '').trim();
+  const kept: StepOutcome[] = [];
+  for (let index = written.length - 1; index >= 0; index -= 1) {
+    const entry = written[index];
+    const later = kept.map((item) => item.output ?? '').join('\n');
+    if (later && repeatedLater(entry.output ?? '', later)) continue;
+    kept.unshift(entry);
+  }
+  return kept.map((entry) => (entry.output ?? '').trim()).join('\n\n---\n\n');
+}
+
+/** True when most of what a step wrote is already in the text below it. */
+function repeatedLater(text: string, later: string): boolean {
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 20);
+  if (lines.length < 3) return false;
+  const hits = lines.filter((line) => later.includes(line)).length;
+  return hits / lines.length >= 0.7;
 }
 
 /** The lines above the work: what happened, and what the owner must decide. */
