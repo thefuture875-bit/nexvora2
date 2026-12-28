@@ -120,9 +120,9 @@ export async function dayBookings(salonId: string, start: string, end: string, s
          join salon.staff st on st.id = b.staff_id
          join salon.services s on s.id = b.service_id
         where b.starts_at >= $1 and b.starts_at < $2
-          and ($3 = '' or b.staff_id = $3::uuid)
+          and ($3::uuid is null or b.staff_id = $3::uuid)
         order by b.starts_at`,
-      [start, end, staffId ?? ''],
+      [start, end, staffId || null],
     ),
   );
 }
@@ -263,15 +263,15 @@ export async function report(salonId: string, from: string, to: string, staffId 
       `with period as (
          select * from salon.invoices
           where created_at >= $1 and created_at < $2 and status <> 'void'
-            and ($3 = '' or payment_method = $3)
-            and ($4 = '' or exists (select 1 from salon.invoice_items it where it.invoice_id = salon.invoices.id
-                                     and ($4 = '' or it.ref_id = $4::uuid) and ($5 = '' or it.staff_id = $5::uuid)))
+            and ($3::text is null or payment_method = $3::text)
+            and ($4::uuid is null or exists (select 1 from salon.invoice_items it where it.invoice_id = salon.invoices.id
+                                     and ($4::uuid is null or it.ref_id = $4::uuid) and ($5::uuid is null or it.staff_id = $5::uuid)))
        )
        select coalesce(sum(total), 0) as sales,
               (select coalesce(sum(r.amount), 0) from salon.refunds r join period p on p.id = r.invoice_id) as refunds,
               (select count(*)::int from period) as count,
               (select count(*)::int from salon.invoice_items it join period p on p.id = it.invoice_id where it.kind = 'service') as services`,
-      [from, to, method, serviceId, staffId],
+      [from, to, method || null, serviceId || null, staffId || null],
     );
     const byBarber = await many<{ name: string; total: string; count: number }>(
       client,
@@ -280,18 +280,18 @@ export async function report(salonId: string, from: string, to: string, staffId 
          join salon.invoices i on i.id = it.invoice_id
          join salon.staff st on st.id = it.staff_id
         where i.created_at >= $1 and i.created_at < $2 and i.status <> 'void' and it.kind = 'service'
-          and ($3 = '' or st.id = $3::uuid)
+          and ($3::uuid is null or st.id = $3::uuid)
         group by st.name order by total desc`,
-      [from, to, staffId],
+      [from, to, staffId || null],
     );
     const byService = await many<{ name: string; total: string; count: number }>(
       client,
       `select it.name_ar as name, coalesce(sum(it.line_total), 0) as total, sum(it.qty)::int as count
          from salon.invoice_items it join salon.invoices i on i.id = it.invoice_id
         where i.created_at >= $1 and i.created_at < $2 and i.status <> 'void'
-          and ($3 = '' or it.ref_id = $3::uuid)
+          and ($3::uuid is null or it.ref_id = $3::uuid)
         group by it.name_ar order by total desc limit 12`,
-      [from, to, serviceId],
+      [from, to, serviceId || null],
     );
     const byPayment = await many<{ method: string; total: string; count: number }>(
       client,
