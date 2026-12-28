@@ -15,6 +15,7 @@ import {
   withStepCap,
   type Review,
 } from './hard-work.ts';
+import { unsourcedFigures, unsourcedLinks, unsourcedNote } from './figures.ts';
 import { priorRuns, priorWork, todayLine } from './memory.ts';
 import type { Employee, PlanStep, Run, RunPlan, Task, Verdict } from './types.ts';
 
@@ -625,7 +626,20 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
           await repository.setTaskVerdict(current.id, 'unverified', reviewer.id, note);
           break;
         }
-        const review = parseReview(reviewCall.text);
+        let review = parseReview(reviewCall.text);
+        if (review) {
+          // The structural check, independent of the reviewer: every figure and
+          // every cited link has a basis in the record or a place in the
+          // assumptions block, and a deliverable that fails this cannot pass.
+          const record = [claimed.brief, step.instruction, step.acceptance, ...steps.map((entry) => entry.output ?? '')].join('\n');
+          const missingFigures = unsourcedFigures(answer, record);
+          const missingLinks = unsourcedLinks(answer, record);
+          if (missingFigures.length || missingLinks.length) {
+            const note = unsourcedNote(missingFigures, missingLinks, reviewer.language);
+            review = { ...review, verdict: 'fail', problems: [...review.problems, note], mustFix: [...review.mustFix, note] };
+            if (!flagged.includes(note)) flagged.push(note);
+          }
+        }
         if (!review) {
           note = `the reviewer returned no readable verdict: ${trim(reviewCall.text, 200)}`;
           await repository.setTaskVerdict(current.id, 'unverified', reviewer.id, note);

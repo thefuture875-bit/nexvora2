@@ -40,7 +40,7 @@ test('a brief becomes a plan, a step, a failed review, a revision, a pass and a 
     () => answer(PLAN),
     () => answer('Tier one is 1000 EGP. Tier two is 2500 EGP.'),
     () => answer('{"verdict": "fail", "problems": ["the prices have no basis"], "must_fix": ["show the cost each tier covers"]}'),
-    () => answer('Tier one is 1000 EGP: it covers 400 EGP of hosting plus 600 EGP of margin.'),
+    () => answer('Tier one is 1000 EGP: it covers 400 EGP of hosting plus 600 EGP of margin.\n\n### Assumptions that need confirming\n- hosting 400 EGP a month, the 600 EGP margin and the 1000 EGP price derived from them — all need a supplier quote first.'),
     () => answer('{"verdict": "pass", "problems": [], "must_fix": []}'),
     () => answer('Three tiers, priced, with the working.'),
   ]);

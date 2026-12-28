@@ -109,3 +109,27 @@ test('a step the director planned for himself is routed to the specialist who ow
   assert.equal(second.steps[0].employee, 'cdo', 'design work leaves finance for the designer');
   assert.equal(second.steps[1].employee, 'cfo', 'a correct assignment is left alone');
 });
+
+test('a figure with no basis in the record cannot pass, and a stated one is left alone', async () => {
+  const { unsourcedFigures, splitAssumptions } = await import('../lib/world/figures.ts');
+  const record = 'عميل طلب عرض سعر لموقع تعريفي من خمس صفحات.';
+  const invented = 'السعر 15,750 EGP: تكلفة مباشرة 1,500 EGP وهامش 50%.';
+  assert.deepEqual(unsourcedFigures(invented, record).sort(), ['1500', '15750', '50'].sort());
+
+  // The same price with its assumptions declared at the end is allowed to stand.
+  // Every figure the owner could act on is declared, derived ones included: a
+  // price computed from an assumed cost is still a figure with no basis.
+  const declared = `${invented}\n\n### افتراضات تحتاج تأكيد\n- التكلفة المباشرة 1,500 EGP — تحتاج عرض سعر من المزوّد.\n- السعر 15,750 EGP وهامش 50% مشتقان من هذه التكلفة، وكلاهما يحتاج تأكيد المدخل أولًا.`;
+  assert.deepEqual(unsourcedFigures(declared, record), []);
+
+  // Labels and names are not quantities.
+  assert.deepEqual(unsourcedFigures('1. الخطوة الأولى\n2. الخطوة الثانية\nNEXVORA2 و v3.1', record), []);
+  assert.equal(splitAssumptions(declared).body.includes('افتراضات'), false);
+});
+
+test('a cited link that the record does not contain is flagged, and one it does is not', async () => {
+  const { unsourcedLinks } = await import('../lib/world/figures.ts');
+  const record = 'المصدر المتاح: https://example.org/report';
+  assert.deepEqual(unsourcedLinks('كما ورد في https://example.org/report', record), []);
+  assert.deepEqual(unsourcedLinks('كما ورد في https://made-up.example.com/x', record), ['https://made-up.example.com/x']);
+});
