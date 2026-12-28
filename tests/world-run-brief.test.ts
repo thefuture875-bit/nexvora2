@@ -60,8 +60,12 @@ test('a brief becomes a plan, a step, a failed review, a revision, a pass and a 
   assert.match(work.reviewNotes ?? '', /the prices have no basis/);
   assert.equal(revision.verdict, 'pass');
   assert.equal(secondReview.verdict, 'pass');
-  assert.equal(report.output, 'Three tiers, priced, with the working.');
-  assert.equal(outcome.run?.output, 'Three tiers, priced, with the working.');
+  // The work that passed review is published verbatim under the cover: the
+  // report may not rewrite the deliverable it summarises.
+  const revisionText = 'Tier one is 1000 EGP: it covers 400 EGP of hosting plus 600 EGP of margin.';
+  assert.equal(report.output, 'Three tiers, priced, with the working.', 'the report step writes the cover');
+  assert.ok(outcome.run?.output?.startsWith('Three tiers, priced, with the working.'));
+  assert.ok(outcome.run?.output?.includes(revisionText), 'the approved work is in the report word for word');
 
   // The reviewer is never the author, and the revision carries the reason.
   const employees = await repository.listEmployees();
@@ -107,7 +111,8 @@ test('a step that cannot run is reported as failed, not silently dropped', async
   assert.match(work?.error ?? '', /gemini returned 400/);
   assert.equal(outcome.run?.verdict, 'fail');
   assert.equal(outcome.run?.status, 'succeeded', 'the run still ends with a report the owner can read');
-  assert.match(outcome.run?.output ?? '', /Only the pricing step could not run/);
+  assert.match(outcome.run?.output ?? '', /Price the tiers \(cfo\): failed/, 'the report names the step that did not run');
+  assert.match(outcome.run?.output ?? '', /gemini returned 400/);
 });
 
 test('a reviewer that answers with prose leaves the work unverified rather than passing it', async () => {
@@ -150,4 +155,37 @@ test('the reviewer is never the author', async () => {
   assert.equal(chooseReviewer(employees, byslug('cfo'), director)?.slug, 'ceo');
   assert.equal(chooseReviewer(employees, director, director)?.slug, 'coo', 'operations checks the director');
   assert.notEqual(chooseReviewer(employees, byslug('coo'), director)?.slug, 'coo');
+});
+
+test('the report publishes the approved work in full, however long it is', async () => {
+  const { repository, run } = await fixture();
+  const long = Array.from({ length: 60 }, (_, index) => `Screen ${index + 1}: the fields, the actions and who may take them.`).join('\n');
+  const { fetch } = scriptedFetch([
+    () => answer(PLAN),
+    () => answer(long),
+    () => answer('{"verdict": "pass"}'),
+    () => answer('Checked and complete.'),
+  ]);
+  await runBrief(run.id, { repository, fetch, env: ENV });
+  const finished = await repository.getRun(run.id);
+  assert.ok(finished?.output?.includes('Screen 60: the fields, the actions and who may take them.'), 'nothing was trimmed away');
+  assert.ok(finished?.output?.includes('Screen 1: the fields'), 'the first line of the work survives too');
+});
+
+test('a cover that invents a figure is replaced, and the work is published anyway', async () => {
+  const { repository, run } = await fixture();
+  const { fetch, bodies } = scriptedFetch([
+    () => answer(PLAN),
+    () => answer('Tier one is 1000 EGP.\n\n### Assumptions that need confirming\n- the 1000 EGP price needs a supplier quote.'),
+    () => answer('{"verdict": "pass"}'),
+    () => answer('The tiers are ready, and the total is 4,700 EGP.'),
+    () => answer('The tiers are ready, and the total is 9,900 EGP.'),
+  ]);
+  const outcome = await runBrief(run.id, { repository, fetch, env: ENV });
+  const published = outcome.run?.output ?? '';
+  assert.ok(published.includes('Tier one is 1000 EGP.'), 'the approved work is still published');
+  assert.ok(!published.includes('4,700'), 'the first invented figure never reaches the owner');
+  assert.ok(!published.includes('9,900'), 'nor the second');
+  assert.equal(outcome.run?.verdict, 'unverified', 'a cover that could not be trusted is not a clean run');
+  assert.equal(bodies.length, 5, 'the cover was re-run once with the reason attached');
 });

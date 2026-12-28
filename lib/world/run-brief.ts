@@ -318,44 +318,96 @@ The step instruction: ${trim(input.step.instruction, 600)}
 Their question for you: ${input.question}`;
 }
 
-function reportPrompt(input: { run: Run; plan: RunPlan; steps: readonly StepOutcome[]; language: 'ar' | 'en'; stopped: string | null; flagged: readonly string[] }): string {
+/**
+ * The work the owner reads, chosen from what passed review: the most complete
+ * artefact the run produced, preferring the last step when it carries the whole
+ * answer.
+ */
+export function approvedBody(steps: readonly StepOutcome[]): string {
+  const written = steps.filter((entry) => (entry.output ?? '').trim().length > 0);
+  if (written.length === 0) return '';
+  const longest = written.reduce((best, entry) => ((entry.output ?? '').length > (best.output ?? '').length ? entry : best), written[0]);
+  const last = written[written.length - 1];
+  const lastLength = (last.output ?? '').trim().length;
+  const chosen = lastLength * 10 >= (longest.output ?? '').length * 6 ? last : longest;
+  return (chosen.output ?? '').trim();
+}
+
+/** The lines above the work: what happened, and what the owner must decide. */
+function coverPrompt(input: {
+  run: Run;
+  steps: readonly StepOutcome[];
+  language: 'ar' | 'en';
+  stopped: string | null;
+  flagged: readonly string[];
+  deliverable: string;
+  reasons: readonly string[];
+}): string {
   const flagged = input.flagged.length ? input.flagged.map((line) => `- ${line}`).join('\n') : 'none';
   const record = input.steps
-    .map(
-      (entry, index) =>
-        `${index + 1}. ${entry.step.title} — ${entry.employeeSlug} — ${entry.status}${entry.note ? ` (${entry.note})` : ''}\n${trim(entry.output ?? '(no output)', 4000)}`,
-    )
-    .join('\n\n');
+    .map((entry, index) => `${index + 1}. ${entry.step.title} — ${entry.employeeSlug} — ${entry.status}${entry.note ? ` (${entry.note})` : ''}`)
+    .join('\n');
+  const reasons = input.reasons.length ? input.reasons.map((line) => `- ${line}`).join('\n') : 'none';
   if (input.language === 'ar') {
     return `موجز المالك:
 """
 ${input.run.brief}
 """
 
-هدف التشغيل: ${input.plan.goal} (مصدر الخطة: ${input.plan.source === 'model' ? 'خطة المدير' : 'خطوة واحدة بديلة، لأن خطة المدير لم تُقرأ'})
-${input.stopped ? `\nتوقف التشغيل قبل اكتماله: ${input.stopped}\n` : ''}
-سجل التشغيل:
+سجل التشغيل (خطوة، منفّذ، الحالة):
 ${record || 'لا خطوات.'}
-
-افتراضات لم يُذكر أساسها في السجل (يجب أن تظهر في كتلة "افتراضات تحتاج تأكيد"):
+${input.stopped ? `\nتوقف التشغيل قبل اكتماله: ${input.stopped}\n` : ''}
+افتراضات رصدها المراجعون ولم يُذكر أساسها في السجل (العمل نفسه يحمل كتلتها؛ لا تُعِد كتابتها):
 ${flagged}
 
-اكتب التقرير للمالك الآن.`;
+اعتراضات على مقدمتك السابقة (إن وجدت):
+${reasons}
+
+العمل الذي سيُنشر تحت مقدمتك، كما هو:
+"""
+${trim(input.deliverable, 6000)}
+"""
+
+اكتب مقدمة التقرير الآن: ثمانية أسطر على الأكثر، بلا رقم غير موجود في العمل أعلاه.`;
   }
   return `The owner's brief:
 """
 ${input.run.brief}
 """
 
-The goal of this run: ${input.plan.goal} (plan source: ${input.plan.source === 'model' ? 'the director wrote it' : 'a single fallback step, because the director\'s plan could not be read'})
-${input.stopped ? `\nThe run stopped before finishing: ${input.stopped}\n` : ''}
-The record of this run:
+The record of this run (step, who did it, its state):
 ${record || 'no steps.'}
-
-Numbers and claims the reviewers found with no basis in the record (they must appear in the "Assumptions that need confirming" block):
+${input.stopped ? `\nThe run stopped before finishing: ${input.stopped}\n` : ''}
+Assumptions the reviewers flagged with no basis in the record (the work carries its own block; do not write it again):
 ${flagged}
 
-Write the owner's report now.`;
+Objections to your previous cover (if any):
+${reasons}
+
+The work that will be published under your cover, verbatim:
+"""
+${trim(input.deliverable, 6000)}
+"""
+
+Write the cover of the report now: at most eight short lines, and no figure that is not in the work above.`;
+}
+
+/** The cover when the director cannot write one: the record, in the same shape. */
+export function mechanicalCover(steps: readonly StepOutcome[], language: 'ar' | 'en', stopped: string | null, flagged: readonly string[] = []): string {
+  const lines: string[] = [];
+  for (const entry of steps) {
+    lines.push(language === 'ar' ? `- ${entry.step.title} (${entry.employeeSlug}): ${entry.status}` : `- ${entry.step.title} (${entry.employeeSlug}): ${entry.status}`);
+    if (entry.note) lines.push(language === 'ar' ? `  ملاحظة: ${entry.note}` : `  note: ${entry.note}`);
+  }
+  if (stopped) lines.push(language === 'ar' ? `توقف التشغيل: ${stopped}` : `The run stopped: ${stopped}`);
+  lines.push('');
+  lines.push(language === 'ar' ? 'ما يحتاج قرار المالك: لا شيء في هذه المقدمة.' : 'What needs the owner: nothing in this cover.');
+  if (flagged.length) {
+    lines.push('');
+    lines.push(language === 'ar' ? 'افتراضات تحتاج تأكيد (كما رصدها المراجعون):' : 'Assumptions that need confirming (as the reviewers flagged them):');
+    for (const line of flagged) lines.push(`- ${line}`);
+  }
+  return lines.join('\n');
 }
 
 /** A report assembled from the record when the director cannot write one. Never silent, never invented. */
@@ -701,26 +753,73 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
       });
     }
 
-    // 4. The report the owner reads.
+    // 4. The report the owner reads: the work that passed review, verbatim,
+    //    under a short cover the director writes. The director does not rewrite
+    //    the deliverable, because a report that disagrees with the work it
+    //    summarises is worse than no report: it is the one that gets sent to a
+    //    client. Everything the cover says is checked against the record and the
+    //    work, and a cover that invents a figure is replaced, never published.
     const stopped = outOfRoom();
-    const runVerdict: Verdict = steps.some((entry) => entry.status === 'failed')
+    let runVerdict: Verdict = steps.some((entry) => entry.status === 'failed')
       ? 'fail'
       : steps.every((entry) => entry.status === 'passed')
         ? 'pass'
         : 'unverified';
-    let report: string;
-    try {
-      if (stopped) throw new WorldError(stopped);
-      const reportCall = await call({
+    const deliverable = approvedBody(steps);
+    const record = [claimed.brief, ...steps.map((entry) => `${entry.step.instruction}\n${entry.step.acceptance}\n${entry.output ?? ''}`)].join('\n');
+    const gapsIn = (text: string): string[] => {
+      const missingFigures = unsourcedFigures(text, record);
+      const missingLinks = unsourcedLinks(text, record);
+      return missingFigures.length || missingLinks.length ? [unsourcedNote(missingFigures, missingLinks, director.language)] : [];
+    };
+    const coverCall = async (reasons: readonly string[]): Promise<string> => {
+      const result = await call({
         employee: director,
         kind: 'report',
         title: `Report: ${claimed.title}`,
         system: `${director.systemPrompt}\n\n${REPORT_CONTRACT[director.language]}`,
-        user: reportPrompt({ run: claimed, plan, steps, language: director.language, stopped: planNote, flagged }),
-        acceptance: 'A report to the owner that states only what the record shows.',
+        user: coverPrompt({ run: claimed, steps, language: director.language, stopped: planNote, flagged, deliverable, reasons }),
+        acceptance: 'A short cover that states only what the record shows and adds no figure the work does not contain.',
       });
-      report = reportCall.text;
-    } catch {
+      return result.text.trim();
+    };
+
+    let cover = '';
+    let coverReplaced = false;
+    if (deliverable && !stopped) {
+      try {
+        cover = await coverCall([]);
+        let problems = gapsIn(cover);
+        if (problems.length && !outOfRoom()) {
+          try {
+            cover = await coverCall(problems);
+          } catch {
+            cover = '';
+          }
+          problems = cover ? gapsIn(cover) : [];
+          if (problems.length) cover = '';
+          if (!cover) coverReplaced = true;
+        }
+      } catch {
+        cover = '';
+      }
+    }
+
+    let report: string;
+    if (deliverable) {
+      // A cover the director could not write cleanly is not published, and it is
+      // not a clean run either: the document stands on the work alone.
+      if (coverReplaced && runVerdict === 'pass') runVerdict = 'unverified';
+      const fallbackCover = mechanicalCover(steps, director.language, stopped ?? planNote, flagged);
+      report = `${cover || fallbackCover}\n\n---\n\n${deliverable}`;
+      // The report is checked as a whole too: the work is in the record by
+      // construction, so a gap here is something the cover introduced.
+      const reportGaps = gapsIn(report);
+      if (reportGaps.length) {
+        report = `${fallbackCover}\n\n---\n\n${deliverable}`;
+        if (runVerdict === 'pass') runVerdict = 'unverified';
+      }
+    } else {
       report = mechanicalReport(claimed, plan, steps, stopped ?? planNote, flagged);
     }
 

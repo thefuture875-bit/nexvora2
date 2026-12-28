@@ -9,6 +9,7 @@ import {
   reviewSummary,
   withStepCap,
 } from '../lib/world/hard-work.ts';
+import { unsourcedFigures } from '../lib/world/figures.ts';
 
 const ROSTER = ['ceo', 'cto', 'cmo', 'cfo', 'coo', 'cdo', 'cro', 'clo'];
 
@@ -195,4 +196,16 @@ test('list structure is not a figure, and a priced offer still is', async () => 
   assert.deepEqual(unsourcedFigures(structured, record), [], 'structure was read as figures');
   // A price in the same document is still a price.
   assert.deepEqual(unsourcedFigures('1. الكاشير: 8,500 جنيه', record), ['8500']);
+});
+
+test('a chained label is a label: "phase 2 and 3" and "screen 3" are not figures', () => {
+  const record = 'نطاق المرحلة الأولى لنظام إدارة صالون.';
+  assert.deepEqual(unsourcedFigures('نطاق المرحلة الأولى.\nالمرحلة 2 والمرحلة 3: سطر لكل واحدة.', record), []);
+  assert.deepEqual(unsourcedFigures('Phase 1 is the build. Phase 2 and 3 are one line each.', record), []);
+  assert.deepEqual(unsourcedFigures('شاشة 3: الحقول والإجراءات.\nScreen 12: the fields.', record), []);
+});
+
+test('a price is still a price: the exemption does not swallow a real figure', () => {
+  const record = 'نطاق المرحلة الأولى.';
+  assert.deepEqual(unsourcedFigures('المرحلة 2: 15,000 جنيه.', record), ['15000']);
 });
