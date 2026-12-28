@@ -5,6 +5,22 @@ import { formatMoney } from '@/lib/salon/i18n';
 
 export const dynamic = 'force-dynamic';
 
+/** What the customer is actually booking, in their words rather than the schema's. */
+function resourceLabel(kinds: string): string {
+  const list = kinds.split('+').filter(Boolean);
+  const words: Record<string, string> = {
+    therapist: 'أخصائي',
+    chair: 'كرسي',
+    room: 'غرفة خاصة',
+    sauna: 'ساونا',
+    jacuzzi: 'جاكوزي',
+    vip: 'غرفة VIP',
+    station: 'الكافيه',
+  };
+  const named = list.map((kind) => words[kind]).filter(Boolean);
+  return named.length ? named.join(' + ') : 'موعد';
+}
+
 export default async function SalonPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const salon = await resolveSalon(slug);
@@ -39,7 +55,7 @@ export default async function SalonPage({ params }: { params: Promise<{ slug: st
             <div className="cat">{category}</div>
             {services.filter((service) => service.category === category).map((service) => (
               <Link key={service.id} className="svc" href={`/book/${slug}/book?service=${service.id}`}>
-                <span className="n"><b>{service.name_ar}</b><span>{service.kind.includes('sauna') ? 'ساونا' : service.kind.includes('jacuzzi') ? 'جاكوزي' : service.kind.includes('room') ? 'غرفة علاج' : 'كرسي وحلاق'}</span></span>
+                <span className="n"><b>{service.name_ar}</b><span>{resourceLabel(service.kind)}</span></span>
                 <span className="p"><span className="num">{formatMoney(service.price, 'ar')}</span><small><span className="num">{service.duration_min}</span> دقيقة</small></span>
               </Link>
             ))}
