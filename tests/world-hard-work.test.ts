@@ -51,8 +51,12 @@ test('a plan that cannot be read is null, so the caller can fall back to one ste
 
 test('a review is a verdict plus reasons, and anything else is no verdict at all', () => {
   const failed = parseReview('```json\n{"verdict": "FAIL", "problems": ["the figure has no source"], "must_fix": ["label it unverified"]}\n```');
-  assert.deepEqual(failed, { verdict: 'fail', problems: ['the figure has no source'], mustFix: ['label it unverified'] });
-  assert.deepEqual(parseReview('{"verdict": "pass"}'), { verdict: 'pass', problems: [], mustFix: [] });
+  assert.deepEqual(failed, { verdict: 'fail', problems: ['the figure has no source'], mustFix: ['label it unverified'], assumptions: [] });
+  assert.deepEqual(parseReview('{"verdict": "pass"}'), { verdict: 'pass', problems: [], mustFix: [], assumptions: [] });
+  assert.deepEqual(
+    parseReview('{"verdict": "fail", "problems": ["a price with no basis"], "must_fix": ["show the inputs"], "assumptions": ["20,000 EGP monthly cost — needs a supplier quote"]}').assumptions,
+    ['20,000 EGP monthly cost — needs a supplier quote'],
+  );
   assert.equal(parseReview('looks good to me'), null);
   assert.equal(parseReview('{"verdict": "maybe"}'), null);
 });
@@ -69,10 +73,10 @@ test('a colleague request is lifted out of the answer, never left in the deliver
 test('the step cap reaches the contract, and a review summary names who decided', () => {
   assert.equal(withStepCap('at most {MAX_STEPS} steps', 4), 'at most 4 steps');
   assert.equal(
-    reviewSummary({ verdict: 'fail', problems: ['missing source'], mustFix: ['add one'] }, 'Youssef'),
+    reviewSummary({ verdict: 'fail', problems: ['missing source'], mustFix: ['add one'], assumptions: [] }, 'Youssef'),
     'Youssef: fail — missing source. Must fix: add one',
   );
-  assert.equal(reviewSummary({ verdict: 'pass', problems: [], mustFix: [] }, 'Heba'), 'Heba: pass');
+  assert.equal(reviewSummary({ verdict: 'pass', problems: [], mustFix: [], assumptions: [] }, 'Heba'), 'Heba: pass');
 });
 
 test('a step the director planned for himself is routed to the specialist who owns it', async () => {

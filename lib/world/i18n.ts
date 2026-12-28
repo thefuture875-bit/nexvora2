@@ -141,6 +141,7 @@ const en = {
   kindConsult: 'consultation',
   kindReport: 'report',
   legacyTasks: 'Single tasks',
+  runEstimate: 'A run of {steps} steps: about {minutes} minutes and roughly ${usd}. The work stops at that ceiling and the report says what did not finish.',
 };
 
 export type WorldKey = keyof typeof en;
@@ -270,6 +271,7 @@ const ar: Record<WorldKey, string> = {
   kindConsult: 'استشارة',
   kindReport: 'تقرير',
   legacyTasks: 'مهام مفردة',
+  runEstimate: 'تشغيل من {steps} خطوات: نحو {minutes} دقيقة وتكلفة تقديرية ${usd}. العمل يتوقف عند هذا الحد، والتقرير يقول ما لم يكتمل.',
 };
 
 export const DICTIONARY: Record<WorldLang, Record<WorldKey, string>> = { en, ar };

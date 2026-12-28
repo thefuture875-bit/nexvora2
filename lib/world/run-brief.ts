@@ -317,7 +317,8 @@ The step instruction: ${trim(input.step.instruction, 600)}
 Their question for you: ${input.question}`;
 }
 
-function reportPrompt(input: { run: Run; plan: RunPlan; steps: readonly StepOutcome[]; language: 'ar' | 'en'; stopped: string | null }): string {
+function reportPrompt(input: { run: Run; plan: RunPlan; steps: readonly StepOutcome[]; language: 'ar' | 'en'; stopped: string | null; flagged: readonly string[] }): string {
+  const flagged = input.flagged.length ? input.flagged.map((line) => `- ${line}`).join('\n') : 'none';
   const record = input.steps
     .map(
       (entry, index) =>
@@ -335,6 +336,9 @@ ${input.stopped ? `\nتوقف التشغيل قبل اكتماله: ${input.stop
 سجل التشغيل:
 ${record || 'لا خطوات.'}
 
+افتراضات لم يُذكر أساسها في السجل (يجب أن تظهر في كتلة "افتراضات تحتاج تأكيد"):
+${flagged}
+
 اكتب التقرير للمالك الآن.`;
   }
   return `The owner's brief:
@@ -347,11 +351,14 @@ ${input.stopped ? `\nThe run stopped before finishing: ${input.stopped}\n` : ''}
 The record of this run:
 ${record || 'no steps.'}
 
+Numbers and claims the reviewers found with no basis in the record (they must appear in the "Assumptions that need confirming" block):
+${flagged}
+
 Write the owner's report now.`;
 }
 
 /** A report assembled from the record when the director cannot write one. Never silent, never invented. */
-export function mechanicalReport(run: Run, plan: RunPlan, steps: readonly StepOutcome[], stopped: string | null): string {
+export function mechanicalReport(run: Run, plan: RunPlan, steps: readonly StepOutcome[], stopped: string | null, flagged: readonly string[] = []): string {
   const arabic = /\p{Script=Arabic}/u.test(run.brief);
   const lines: string[] = [];
   const head = arabic ? `تقرير التشغيل: ${run.title}` : `Run report: ${run.title}`;
@@ -365,6 +372,11 @@ export function mechanicalReport(run: Run, plan: RunPlan, steps: readonly StepOu
     if (entry.note) lines.push(arabic ? `  ملاحظة: ${entry.note}` : `  note: ${entry.note}`);
     lines.push('');
   }
+  lines.push(arabic ? 'افتراضات تحتاج تأكيد:' : 'Assumptions that need confirming:');
+  if (flagged.length) for (const line of flagged) lines.push(`- ${line}`);
+  else lines.push(arabic ? '- لا شيء معلن.' : '- none stated.');
+  for (const entry of steps) if (entry.status === 'unverified' && entry.note) lines.push(`- ${entry.step.title}: ${entry.note}`);
+  lines.push('');
   lines.push(
     arabic
       ? 'هذا التقرير جُمِع من سجل التشغيل مباشرة، لأن كتابة التقرير لم تكتمل. كل ما فوق موجود في السجل، وما ليس فوق لم يحدث.'
@@ -387,6 +399,8 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
   const maxMs = deps.maxRunMs ?? DEFAULT_MAX_RUN_MS;
   const startedAt = now().getTime();
   const steps: StepOutcome[] = [];
+  /** Every unsourced number or claim a reviewer named, carried into the report the owner reads. */
+  const flagged: string[] = [];
   let spent = 0;
 
   const outOfRoom = (): string | null => {
@@ -618,6 +632,7 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
           await repository.setTaskVerdict(reviewCall.task.id, 'unverified', reviewer.id, note);
           break;
         }
+        for (const assumption of review.assumptions) if (!flagged.includes(assumption)) flagged.push(assumption);
         const summary = reviewSummary(review, reviewer.name);
         await repository.setTaskVerdict(reviewCall.task.id, review.verdict, reviewer.id, summary);
         await repository.setTaskVerdict(current.id, review.verdict, reviewer.id, summary);
@@ -676,12 +691,12 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
         kind: 'report',
         title: `Report: ${claimed.title}`,
         system: `${director.systemPrompt}\n\n${REPORT_CONTRACT[director.language]}`,
-        user: reportPrompt({ run: claimed, plan, steps, language: director.language, stopped: planNote }),
+        user: reportPrompt({ run: claimed, plan, steps, language: director.language, stopped: planNote, flagged }),
         acceptance: 'A report to the owner that states only what the record shows.',
       });
       report = reportCall.text;
     } catch {
-      report = mechanicalReport(claimed, plan, steps, stopped ?? planNote);
+      report = mechanicalReport(claimed, plan, steps, stopped ?? planNote, flagged);
     }
 
     const finished = await repository.finishRun(claimed.id, { output: report, verdict: runVerdict });

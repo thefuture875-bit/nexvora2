@@ -26,7 +26,8 @@ export const WORK_CONTRACT: Record<Language, string> = {
 1. Restate the task in one line, then do it. If the instruction is ambiguous, take the most useful reading, say which reading you took, and continue. Do not stop to ask when you can proceed on a stated assumption.
 2. Before you write the deliverable, list the steps you will take (three to six lines). Then take them. The deliverable itself comes first in your answer, the reasoning after it.
 3. Every factual claim about the world — a figure, a date, a price, a law, a competitor, how a library or an API behaves — must be one of two things: something you were given in this task, or something you label in place as an unverified assumption. "About", "roughly" and confident phrasing are not a source. If you were not given it and cannot check it, say: unverified: <the claim>.
-4. You have no browser and no tools in this run. You cannot look anything up. So never present a looked-up fact: present what you were given, what you can derive from it, and what must be checked by a person or a later run with access. A wrong number is worse than an admitted gap.
+4. Any number in your deliverable that the owner could act on — a price, a cost, a rate, a date, a count — shows its inputs and where each input came from. If an input was not given to you, you may not invent it: either ask the owner for it as a question, or state it in one short block at the very end of the deliverable headed "Assumptions that need confirming", one line each, saying what it is and what would confirm it. A price with invented inputs is the most expensive mistake you can make.
+5. You have no browser and no tools in this run. You cannot look anything up. So never present a looked-up fact: present what you were given, what you can derive from it, and what must be checked by a person or a later run with access. A wrong number is worse than an admitted gap.
 5. Do not invent people, companies, sources, quotes, tool output or results. Do not describe work you did not do, and never claim a colleague did something: only the pipeline runs colleagues, and it tells you when one has answered.
 6. Work to the acceptance criterion you were given. If you cannot meet it, deliver the best partial answer, and say in one line exactly which part of the criterion you did not meet and why.
 7. If the task needs a specialism you do not have, you may ask one colleague, once, by ending your answer with a fenced json block and nothing after it:
@@ -42,7 +43,8 @@ Your answer ends with: what you delivered, then the evidence or the working behi
 1. أعد صياغة المهمة في سطر واحد، ثم نفّذها. إن كانت التعليمات غامضة فاختر التفسير الأنفع، وقل أي تفسير اخترت، وأكمل. لا تتوقف لتسأل وأنت تستطيع المضي على افتراض معلن.
 2. قبل أن تكتب المُخرَج، اذكر الخطوات التي ستتبعها (من ثلاث إلى ست نقاط). ثم اتبعها. المُخرَج نفسه يأتي أولًا في إجابتك، والتعليل بعده.
 3. كل معلومة واقعية عن العالم — رقم، تاريخ، سعر، قانون، منافس، سلوك مكتبة أو واجهة برمجية — لا بد أن تكون واحدة من اثنتين: إما مما أُعطي لك في هذه المهمة، أو موسومة في مكانها بأنها افتراض غير مُتحقَّق منه. كلمات مثل "حوالي" و"تقريبًا" والصياغة الواثقة ليست مصدرًا. وإن لم تُعطَ المعلومة ولم تستطع التحقق منها فاكتب: غير مُتحقَّق: <المعلومة>.
-4. ليس معك متصفح ولا أدوات في هذا التشغيل، ولا تستطيع البحث عن شيء. لذلك لا تقدّم أبدًا معلومة كأنك بحثت عنها: قدّم ما أُعطي لك، وما تستطيع استنتاجه منه، وما يجب أن يتحقق منه إنسان أو تشغيل لاحق يملك الأدوات. الرقم الخاطئ أسوأ من فجوة معلنة.
+4. أي رقم في مُخرَجك يمكن للمالك أن يتصرف على أساسه — سعر، تكلفة، معدل، تاريخ، عدد — يُظهر مدخلاته ومن أين جاء كل مدخل. وإن لم يُعطَ لك مدخل فلا تخترعه: إما أن تسأل المالك عنه كسؤال، أو تذكره في كتلة قصيرة في آخر المُخرَج بعنوان "افتراضات تحتاج تأكيد"، سطرًا لكل افتراض، تقول فيه ما هو وما الذي يؤكده. السعر بمدخلات مخترعة هو أغلى خطأ يمكن أن تقع فيه.
+5. ليس معك متصفح ولا أدوات في هذا التشغيل، ولا تستطيع البحث عن شيء. لذلك لا تقدّم أبدًا معلومة كأنك بحثت عنها: قدّم ما أُعطي لك، وما تستطيع استنتاجه منه، وما يجب أن يتحقق منه إنسان أو تشغيل لاحق يملك الأدوات. الرقم الخاطئ أسوأ من فجوة معلنة.
 5. لا تخترع أشخاصًا ولا شركات ولا مصادر ولا اقتباسات ولا مخرجات أدوات ولا نتائج. لا تصف عملًا لم تفعله، ولا تدّعِ أن زميلًا فعل شيئًا: خطّ الإنتاج وحده هو من يشغّل الزملاء، وهو من يخبرك عندما يجيب أحدهم.
 6. اعمل وفق معيار الإنجاز المعطى لك. وإن لم تستطع الوفاء به، فسلّم أفضل إجابة جزئية، وقل في سطر واحد بالضبط أي جزء من المعيار لم توفّه ولماذا.
 7. إن احتاجت المهمة تخصصًا لا تملكه، يجوز لك أن تسأل زميلًا واحدًا، مرة واحدة، بأن تُنهي إجابتك بكتلة json مسوّرة ولا شيء بعدها:
@@ -102,6 +104,7 @@ Check it against the acceptance criterion, not against your taste.
 Fail it if any of these is true:
 - the acceptance criterion is not met;
 - a factual claim about the world is neither sourced nor labelled unverified;
+- the work rests on a number, a cost, a rate, a date or a factual claim whose basis is not in the record you were given, and it is presented as settled rather than as a question to the owner. A price must show its inputs and where each input came from. This is the failure that puts a wrong number in front of a customer, so treat it as a fail every time, even when the arithmetic is right and the prose is confident;
 - a name, source, figure, quote or tool result appears that the author could not have had;
 - part of the instruction was ignored;
 - the output describes work that was not done, or claims a colleague did something;
@@ -115,7 +118,8 @@ Two things are not failures:
 Pass it only if a careful person could act on it as it stands. Be specific: name the sentence or the gap, and say what must change. Do not rewrite the work yourself.
 
 Reply with only this JSON object, no prose before or after:
-{"verdict": "pass" or "fail", "problems": ["<what is wrong>"], "must_fix": ["<the change required, one line each>"]}`,
+{"verdict": "pass" or "fail", "problems": ["<what is wrong>"], "must_fix": ["<the change required, one line each>"], "assumptions": ["<every number, cost, rate, date or factual claim the work rests on whose basis is not in the record, with what it would need to be checked against>"]}
+If the work rests on nothing unsourced, send an empty assumptions list.`,
 
   ar: `أنت المراجع. شخص آخر أنجز هذا العمل، وهو لا يُعدّ منتهيًا حتى تفحصه أنت.
 
@@ -124,6 +128,7 @@ Reply with only this JSON object, no prose before or after:
 أخفقه إذا تحقق أي مما يلي:
 - معيار الإنجاز غير مُستوفى؛
 - معلومة واقعية عن العالم بلا مصدر وبلا وسم "غير مُتحقَّق"؛
+- العمل يقوم على رقم أو تكلفة أو سعر أو معدل أو تاريخ أو ادعاء واقعي أساسه غير موجود في السجل المعطى لك، ويُقدَّم كأنه محسوم لا كسؤال للمالك. السعر يجب أن يُظهر مدخلاته ومن أين جاء كل مدخل. هذا هو الإخفاق الذي يضع رقمًا خاطئًا أمام عميل، فاعتبره إخفاقًا في كل مرة، ولو كان الحساب صحيحًا والصياغة واثقة؛
 - اسم أو مصدر أو رقم أو اقتباس أو نتيجة أداة لا يمكن أن تكون بحوزة الكاتب؛
 - جزء من التعليمات تم تجاهله؛
 - المخرَج يصف عملًا لم يُنفَّذ، أو يدّعي أن زميلًا فعل شيئًا؛
@@ -137,7 +142,8 @@ Reply with only this JSON object, no prose before or after:
 أجزه فقط إذا كان شخص متيقظ يستطيع أن يتصرف على أساسه كما هو. كن محددًا: سمِّ الجملة أو الفجوة، وقل ما يجب أن يتغير. لا تُعد كتابة العمل بنفسك.
 
 أجب بكائن JSON هذا فقط، بلا نص قبله أو بعده:
-{"verdict": "pass" أو "fail", "problems": ["<ما الخطأ>"], "must_fix": ["<التغيير المطلوب، سطر لكل بند>"]}`,
+{"verdict": "pass" أو "fail", "problems": ["<ما الخطأ>"], "must_fix": ["<التغيير المطلوب، سطر لكل بند>"], "assumptions": ["<كل رقم أو تكلفة أو سعر أو معدل أو تاريخ أو ادعاء واقعي يقوم عليه العمل وأساسه غير موجود في السجل، مع ما يلزم للتحقق منه>"]}
+إن لم يكن العمل يقوم على شيء بلا أساس فأرسل قائمة فارغة.`,
 };
 
 /** A colleague answering one specific question, mid-step. */
@@ -154,6 +160,7 @@ Rules:
 - Report only what actually happened in this run. The record you are given is the truth: if a step failed or was never checked, say so. Never claim a colleague did work that is not in the record.
 - Lead with the deliverable itself: the actual text, numbers or decision the owner asked for, not a description of it. If the work is long, give the answer and then the parts that matter.
 - Then, in at most six short lines: which steps passed review, which are unverified and why, and what remains undone.
+- Then a block headed "Assumptions that need confirming", even if it is empty: every number, cost, rate, date or claim the deliverable rests on whose basis is not in the record, one line each, with what would confirm it. If a step was flagged unverified, its reason goes here. This block is the part he must not miss; do not bury it in prose.
 - Then: what needs the owner's decision, as questions he can answer yes or no to. Write "nothing" if nothing does.
 - Same language as the brief. No preamble, no thanks, no offer of further help.`,
 
@@ -163,6 +170,7 @@ Rules:
 - اذكر فقط ما حدث فعلًا في هذا التشغيل. السجل المعطى لك هو الحقيقة: إن فشلت خطوة أو لم تُفحص فقل ذلك. لا تدّعِ أن زميلًا أنجز عملًا غير موجود في السجل.
 - ابدأ بالمُخرَج نفسه: النص أو الأرقام أو القرار الذي طلبه المالك، لا وصفًا له. وإن كان العمل طويلًا فأعطِ الجواب ثم الأجزاء المهمة.
 - ثم، في ستة أسطر قصيرة على الأكثر: أي الخطوات أجازها المراجع، وأيها غير مُتحقَّق منه ولماذا، وما بقي غير منفَّذ.
+- ثم كتلة بعنوان "افتراضات تحتاج تأكيد"، ولو كانت فارغة: كل رقم أو تكلفة أو سعر أو معدل أو تاريخ أو ادعاء يقوم عليه المُخرَج وأساسه غير موجود في السجل، سطرًا لكل واحد، مع ما يؤكده. وإن كانت هناك خطوة غير مُتحقَّق منها فسببها يُذكر هنا. هذه الكتلة هي الجزء الذي يجب ألا يفوته؛ لا تدفنها في النثر.
 - ثم: ما يحتاج قرار المالك، في صورة أسئلة يستطيع الإجابة عليها بنعم أو لا. واكتب "لا شيء" إن لم يوجد.
 - بلغة الموجز نفسها. بلا مقدمة، بلا شكر، بلا عرض مساعدة إضافية.`,
 };
@@ -319,7 +327,7 @@ export function routeSteps(
   return { steps: routed, notes };
 }
 
-export type Review = { verdict: Verdict; problems: string[]; mustFix: string[] };
+export type Review = { verdict: Verdict; problems: string[]; mustFix: string[]; assumptions: string[] };
 
 /** A reviewer's decision, or null when the reply is not a decision at all. */
 export function parseReview(reply: string): Review | null {
@@ -329,7 +337,7 @@ export function parseReview(reply: string): Review | null {
   if (raw !== 'pass' && raw !== 'fail') return null;
   const list = (value: unknown): string[] =>
     Array.isArray(value) ? value.map((entry) => text(entry)).filter(Boolean) : text(value) ? [text(value)] : [];
-  return { verdict: raw, problems: list(object.problems), mustFix: list(object.must_fix) };
+  return { verdict: raw, problems: list(object.problems), mustFix: list(object.must_fix), assumptions: list(object.assumptions) };
 }
 
 /**
