@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { SESSION_COOKIE, authConfigFromEnv, verifySession } from '@/lib/world/auth';
 import { loadConsoleState } from '@/lib/world/console';
 import { FAILURE_COPY } from '@/lib/world/failures';
+import { DEFAULT_MAX_STEPS, runEstimate } from '@/lib/world/run-brief';
 import { LANG_COOKIE, formatNumber, formatUsd, kindLabel, otherLang, parseLang, statusLabel, t, verdictLabel, type WorldKey } from '@/lib/world/i18n';
 import { firstParam, isUuid } from '@/lib/world/ids';
 import { sharedRepository } from '@/lib/world/server';
@@ -106,6 +107,12 @@ export default async function WorldPage({
                   <textarea name="brief" rows={6} maxLength={4000} required placeholder={t(lang, 'briefHint')} />
                 </label>
                 <button className="world-button" type="submit">{t(lang, 'runTask')}</button>
+                <p className="world-note">
+                  {t(lang, 'runEstimate')
+                    .replace('{steps}', formatNumber(lang, DEFAULT_MAX_STEPS))
+                    .replace('{minutes}', formatNumber(lang, runEstimate().minutes))
+                    .replace('{usd}', runEstimate().usd.toFixed(3))}
+                </p>
               </form>
             </section>
 

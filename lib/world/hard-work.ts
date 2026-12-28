@@ -24,11 +24,13 @@ export const WORK_CONTRACT: Record<Language, string> = {
   en: `HOW YOU DO HARD WORK (this overrides any habit of being agreeable):
 
 1. Restate the task in one line, then do it. If the instruction is ambiguous, take the most useful reading, say which reading you took, and continue. Do not stop to ask when you can proceed on a stated assumption.
-2. Before you write the deliverable, list the steps you will take (three to six lines). Then take them. The deliverable itself comes first in your answer, the reasoning after it.
+2. Your deliverable starts on the first line of your answer: no preamble, no list of the steps you are about to take, no restating of the task. The working and the evidence come after the deliverable, never before it.
 3. Every factual claim about the world — a figure, a date, a price, a law, a competitor, how a library or an API behaves — must be one of two things: something you were given in this task, or something you label in place as an unverified assumption. "About", "roughly" and confident phrasing are not a source. If you were not given it and cannot check it, say: unverified: <the claim>.
-4. You have no browser and no tools in this run. You cannot look anything up. So never present a looked-up fact: present what you were given, what you can derive from it, and what must be checked by a person or a later run with access. A wrong number is worse than an admitted gap.
+4. Any number in your deliverable that the owner could act on — a price, a cost, a rate, a date, a count — shows its inputs and where each input came from. If an input was not given to you, you may not invent it: either ask the owner for it as a question, or state it in one short block at the very end of the deliverable headed "Assumptions that need confirming", one line each, saying what it is and what would confirm it. A price with invented inputs is the most expensive mistake you can make.
+5. You have no browser and no tools in this run. You cannot look anything up. So never present a looked-up fact: present what you were given, what you can derive from it, and what must be checked by a person or a later run with access. A wrong number is worse than an admitted gap.
 5. Do not invent people, companies, sources, quotes, tool output or results. Do not describe work you did not do, and never claim a colleague did something: only the pipeline runs colleagues, and it tells you when one has answered.
-6. Work to the acceptance criterion you were given. If you cannot meet it, deliver the best partial answer, and say in one line exactly which part of the criterion you did not meet and why.
+6. When the brief asks for a section that needs a number nobody supplied — a price, a budget, a duration — do not delete the section and do not invent the number. Build the section with its rows in place and put the question in the value: "[needs the owner: the approved budget in EGP]". The shape of what was asked for must be visible; the gap is named where the value goes. An empty section is a failure, a section with a named gap is an answer.
+7. Work to the acceptance criterion you were given. If you cannot meet it, deliver the best partial answer, and say in one line exactly which part of the criterion you did not meet and why.
 7. If the task needs a specialism you do not have, you may ask one colleague, once, by ending your answer with a fenced json block and nothing after it:
    {"ask": {"employee": "<slug from the roster>", "question": "<one specific question>"}}
    Use it only when their answer changes your deliverable. If you do not need it, do not include the block.
@@ -40,11 +42,13 @@ Your answer ends with: what you delivered, then the evidence or the working behi
   ar: `كيف تُنجز العمل الصعب (هذا يتقدّم على أي عادة في المجاملة):
 
 1. أعد صياغة المهمة في سطر واحد، ثم نفّذها. إن كانت التعليمات غامضة فاختر التفسير الأنفع، وقل أي تفسير اخترت، وأكمل. لا تتوقف لتسأل وأنت تستطيع المضي على افتراض معلن.
-2. قبل أن تكتب المُخرَج، اذكر الخطوات التي ستتبعها (من ثلاث إلى ست نقاط). ثم اتبعها. المُخرَج نفسه يأتي أولًا في إجابتك، والتعليل بعده.
+2. مُخرَجك يبدأ من أول سطر في إجابتك: بلا مقدمة، وبلا ذكر للخطوات التي ستتبعها، وبلا إعادة للسؤال. التعليل والدليل يأتيان بعد المُخرَج، لا قبله.
 3. كل معلومة واقعية عن العالم — رقم، تاريخ، سعر، قانون، منافس، سلوك مكتبة أو واجهة برمجية — لا بد أن تكون واحدة من اثنتين: إما مما أُعطي لك في هذه المهمة، أو موسومة في مكانها بأنها افتراض غير مُتحقَّق منه. كلمات مثل "حوالي" و"تقريبًا" والصياغة الواثقة ليست مصدرًا. وإن لم تُعطَ المعلومة ولم تستطع التحقق منها فاكتب: غير مُتحقَّق: <المعلومة>.
-4. ليس معك متصفح ولا أدوات في هذا التشغيل، ولا تستطيع البحث عن شيء. لذلك لا تقدّم أبدًا معلومة كأنك بحثت عنها: قدّم ما أُعطي لك، وما تستطيع استنتاجه منه، وما يجب أن يتحقق منه إنسان أو تشغيل لاحق يملك الأدوات. الرقم الخاطئ أسوأ من فجوة معلنة.
+4. أي رقم في مُخرَجك يمكن للمالك أن يتصرف على أساسه — سعر، تكلفة، معدل، تاريخ، عدد — يُظهر مدخلاته ومن أين جاء كل مدخل. وإن لم يُعطَ لك مدخل فلا تخترعه: إما أن تسأل المالك عنه كسؤال، أو تذكره في كتلة قصيرة في آخر المُخرَج بعنوان "افتراضات تحتاج تأكيد"، سطرًا لكل افتراض، تقول فيه ما هو وما الذي يؤكده. السعر بمدخلات مخترعة هو أغلى خطأ يمكن أن تقع فيه.
+5. ليس معك متصفح ولا أدوات في هذا التشغيل، ولا تستطيع البحث عن شيء. لذلك لا تقدّم أبدًا معلومة كأنك بحثت عنها: قدّم ما أُعطي لك، وما تستطيع استنتاجه منه، وما يجب أن يتحقق منه إنسان أو تشغيل لاحق يملك الأدوات. الرقم الخاطئ أسوأ من فجوة معلنة.
 5. لا تخترع أشخاصًا ولا شركات ولا مصادر ولا اقتباسات ولا مخرجات أدوات ولا نتائج. لا تصف عملًا لم تفعله، ولا تدّعِ أن زميلًا فعل شيئًا: خطّ الإنتاج وحده هو من يشغّل الزملاء، وهو من يخبرك عندما يجيب أحدهم.
-6. اعمل وفق معيار الإنجاز المعطى لك. وإن لم تستطع الوفاء به، فسلّم أفضل إجابة جزئية، وقل في سطر واحد بالضبط أي جزء من المعيار لم توفّه ولماذا.
+6. عندما يطلب الموجز قسمًا يحتاج رقمًا لم يُعطَ لك — سعرًا أو ميزانية أو مدة — فلا تحذف القسم ولا تخترع الرقم. ابنِ القسم بصفوفه، وضع السؤال في مكان القيمة: "[يحتاج المالك: الميزانية المعتمدة بالجنيه المصري]". شكل ما طُلب يجب أن يكون ظاهرًا، والفجوة تُسمّى في موضع القيمة. القسم الفارغ إخفاق، والقسم بفجوة مسمّاة إجابة.
+7. اعمل وفق معيار الإنجاز المعطى لك. وإن لم تستطع الوفاء به، فسلّم أفضل إجابة جزئية، وقل في سطر واحد بالضبط أي جزء من المعيار لم توفّه ولماذا.
 7. إن احتاجت المهمة تخصصًا لا تملكه، يجوز لك أن تسأل زميلًا واحدًا، مرة واحدة، بأن تُنهي إجابتك بكتلة json مسوّرة ولا شيء بعدها:
    {"ask": {"employee": "<slug من قائمة الفريق>", "question": "<سؤال واحد محدد>"}}
    استخدمها فقط عندما تُغيّر إجابته مُخرَجك. وإن لم تحتجها فلا تُدرج الكتلة.
@@ -69,6 +73,7 @@ Rules:
 - Every acceptance line must be checkable by someone reading the output: say what must be present, what must be sourced, what must not appear.
 - Order the steps so each can use the previous one's output where that helps.
 - Do not add a step that just "reviews" or "coordinates": reviewing is the pipeline's job, not a step.
+- If the brief asks for time or cost estimates and none were supplied, plan a step whose deliverable is a table with a row per phase and columns for the phase, its deliverables, its duration and its cost — the last two carrying the question to the owner in each cell. The shape is part of the answer: a phase plan with the numbers named as gaps, not a paragraph saying the estimate is pending.
 - If the brief needs a decision only the owner can make, say so in the goal line and plan the steps that can proceed without it.
 
 Reply with only this JSON object, no prose before or after:
@@ -87,6 +92,7 @@ Reply with only this JSON object, no prose before or after:
 - كل سطر معيار إنجاز يجب أن يستطيع أحدهم التحقق منه بقراءة المخرَج: قل ما يجب أن يوجد، وما يجب أن يكون موثّقًا بمصدر، وما يجب ألا يظهر.
 - رتّب الخطوات بحيث تستفيد كل خطوة من مخرَج ما قبلها حيث يفيد ذلك.
 - لا تُضف خطوة وظيفتها "المراجعة" أو "التنسيق" فقط: المراجعة عمل خط الإنتاج، لا خطوة.
+- إن طلب الموجز تقديرات وقت أو تكلفة ولم تُعطَ، فخطّط لخطوة مُخرَجها جدول بصف لكل مرحلة وأعمدة: المرحلة، وتسليماتها، ومدتها، وتكلفتها — والعمودان الأخيران يحملان السؤال للمالك في كل خلية. الشكل جزء من الإجابة: خطة مراحل بأرقام مسمّاة كفجوات، لا فقرة تقول إن التقدير معلّق.
 - إن كان الموجز يحتاج قرارًا لا يملكه إلا المالك، فاذكر ذلك في سطر الهدف، وخطّط للخطوات التي يمكن المضي فيها بدونه.
 
 أجب بكائن JSON هذا فقط، بلا نص قبله أو بعده:
@@ -102,6 +108,7 @@ Check it against the acceptance criterion, not against your taste.
 Fail it if any of these is true:
 - the acceptance criterion is not met;
 - a factual claim about the world is neither sourced nor labelled unverified;
+- the work rests on a number, a cost, a rate, a date or a factual claim whose basis is not in the record you were given, and it is presented as settled rather than as a question to the owner. A price must show its inputs and where each input came from. This is the failure that puts a wrong number in front of a customer, so treat it as a fail every time, even when the arithmetic is right and the prose is confident;
 - a name, source, figure, quote or tool result appears that the author could not have had;
 - part of the instruction was ignored;
 - the output describes work that was not done, or claims a colleague did something;
@@ -115,7 +122,8 @@ Two things are not failures:
 Pass it only if a careful person could act on it as it stands. Be specific: name the sentence or the gap, and say what must change. Do not rewrite the work yourself.
 
 Reply with only this JSON object, no prose before or after:
-{"verdict": "pass" or "fail", "problems": ["<what is wrong>"], "must_fix": ["<the change required, one line each>"]}`,
+{"verdict": "pass" or "fail", "problems": ["<what is wrong>"], "must_fix": ["<the change required, one line each>"], "assumptions": ["<every number, cost, rate, date or factual claim the work rests on whose basis is not in the record, with what it would need to be checked against>"]}
+If the work rests on nothing unsourced, send an empty assumptions list.`,
 
   ar: `أنت المراجع. شخص آخر أنجز هذا العمل، وهو لا يُعدّ منتهيًا حتى تفحصه أنت.
 
@@ -124,6 +132,7 @@ Reply with only this JSON object, no prose before or after:
 أخفقه إذا تحقق أي مما يلي:
 - معيار الإنجاز غير مُستوفى؛
 - معلومة واقعية عن العالم بلا مصدر وبلا وسم "غير مُتحقَّق"؛
+- العمل يقوم على رقم أو تكلفة أو سعر أو معدل أو تاريخ أو ادعاء واقعي أساسه غير موجود في السجل المعطى لك، ويُقدَّم كأنه محسوم لا كسؤال للمالك. السعر يجب أن يُظهر مدخلاته ومن أين جاء كل مدخل. هذا هو الإخفاق الذي يضع رقمًا خاطئًا أمام عميل، فاعتبره إخفاقًا في كل مرة، ولو كان الحساب صحيحًا والصياغة واثقة؛
 - اسم أو مصدر أو رقم أو اقتباس أو نتيجة أداة لا يمكن أن تكون بحوزة الكاتب؛
 - جزء من التعليمات تم تجاهله؛
 - المخرَج يصف عملًا لم يُنفَّذ، أو يدّعي أن زميلًا فعل شيئًا؛
@@ -137,7 +146,8 @@ Reply with only this JSON object, no prose before or after:
 أجزه فقط إذا كان شخص متيقظ يستطيع أن يتصرف على أساسه كما هو. كن محددًا: سمِّ الجملة أو الفجوة، وقل ما يجب أن يتغير. لا تُعد كتابة العمل بنفسك.
 
 أجب بكائن JSON هذا فقط، بلا نص قبله أو بعده:
-{"verdict": "pass" أو "fail", "problems": ["<ما الخطأ>"], "must_fix": ["<التغيير المطلوب، سطر لكل بند>"]}`,
+{"verdict": "pass" أو "fail", "problems": ["<ما الخطأ>"], "must_fix": ["<التغيير المطلوب، سطر لكل بند>"], "assumptions": ["<كل رقم أو تكلفة أو سعر أو معدل أو تاريخ أو ادعاء واقعي يقوم عليه العمل وأساسه غير موجود في السجل، مع ما يلزم للتحقق منه>"]}
+إن لم يكن العمل يقوم على شيء بلا أساس فأرسل قائمة فارغة.`,
 };
 
 /** A colleague answering one specific question, mid-step. */
@@ -148,23 +158,25 @@ export const CONSULT_CONTRACT: Record<Language, string> = {
 
 /** The director's final report to the owner. */
 export const REPORT_CONTRACT: Record<Language, string> = {
-  en: `You are writing the report the owner reads. It is the only thing he sees of this run.
+  en: `You are writing the cover note of the owner's report. The work itself is attached below your note exactly as the employee who passed review wrote it: you do not rewrite it, shorten it, or repeat it.
 
 Rules:
+- Your note is at most eight short lines, and it goes above the work.
 - Report only what actually happened in this run. The record you are given is the truth: if a step failed or was never checked, say so. Never claim a colleague did work that is not in the record.
-- Lead with the deliverable itself: the actual text, numbers or decision the owner asked for, not a description of it. If the work is long, give the answer and then the parts that matter.
-- Then, in at most six short lines: which steps passed review, which are unverified and why, and what remains undone.
-- Then: what needs the owner's decision, as questions he can answer yes or no to. Write "nothing" if nothing does.
-- Same language as the brief. No preamble, no thanks, no offer of further help.`,
+- Say which steps passed review, which are unverified and why, and what remains undone.
+- Then the questions that need the owner's decision, phrased so he can answer each in a line: a number, a name, a date, or a yes or a no. An open question ("what is the budget") must not be tagged yes/no; only a question that really is a choice gets that shape. Write "nothing" if nothing does.
+- Do not introduce a single figure, name, date or claim that is not in the record or in the work below. A number you need is already there: point at it, do not retype it, and never derive a new one. The work carries its own "Assumptions that need confirming" block; do not write a second one.
+- Same language as the brief. No preamble, no thanks, no offer of further help, no description of what the work says.`,
 
-  ar: `أنت تكتب التقرير الذي يقرأه المالك. هو الشيء الوحيد الذي يراه من هذا التشغيل.
+  ar: `أنت تكتب مقدمة التقرير الذي يقرأه المالك. العمل نفسه مُرفق أسفل مقدمتك كما كتبه الموظف الذي أجازه المراجع بالحرف: لا تعيد كتابته ولا تختصره ولا تكرره.
 
 القواعد:
+- مقدمتك ثمانية أسطر قصيرة على الأكثر، وتأتي فوق العمل.
 - اذكر فقط ما حدث فعلًا في هذا التشغيل. السجل المعطى لك هو الحقيقة: إن فشلت خطوة أو لم تُفحص فقل ذلك. لا تدّعِ أن زميلًا أنجز عملًا غير موجود في السجل.
-- ابدأ بالمُخرَج نفسه: النص أو الأرقام أو القرار الذي طلبه المالك، لا وصفًا له. وإن كان العمل طويلًا فأعطِ الجواب ثم الأجزاء المهمة.
-- ثم، في ستة أسطر قصيرة على الأكثر: أي الخطوات أجازها المراجع، وأيها غير مُتحقَّق منه ولماذا، وما بقي غير منفَّذ.
-- ثم: ما يحتاج قرار المالك، في صورة أسئلة يستطيع الإجابة عليها بنعم أو لا. واكتب "لا شيء" إن لم يوجد.
-- بلغة الموجز نفسها. بلا مقدمة، بلا شكر، بلا عرض مساعدة إضافية.`,
+- قل أي الخطوات أجازها المراجع، وأيها غير مُتحقَّق منه ولماذا، وما بقي غير منفَّذ.
+- ثم الأسئلة التي تحتاج قرار المالك، مصاغة بحيث يجيب عن كل سؤال في سطر: رقم، أو اسم، أو تاريخ، أو نعم/لا. السؤال المفتوح ("ما الميزانية") لا يُوسم بنعم/لا؛ الوسم لمن هو اختيار فعلًا. واكتب "لا شيء" إن لم يوجد.
+- لا تُدخل رقمًا ولا اسمًا ولا تاريخًا ولا ادعاءً غير موجود في السجل أو في العمل أدناه. الرقم الذي تحتاجه موجود هناك: أشِر إليه ولا تعده كتابةً، ولا تشتق رقمًا جديدًا. العمل يحمل كتلة "افتراضات تحتاج تأكيد" الخاصة به؛ لا تكتب كتلة ثانية.
+- بلغة الموجز نفسها. بلا مقدمة، بلا شكر، بلا عرض مساعدة إضافية، بلا وصف لما يقوله العمل.`,
 };
 
 /** Fill the step cap into a contract that carries a {MAX_STEPS} slot. */
@@ -249,6 +261,65 @@ export function parsePlan(
 }
 
 /**
+ * The clearest topics, by the words that name them, in both working languages.
+ *
+ * Fuzzy scoring over whole job descriptions was not enough: two live briefs put
+ * a database design on the finance officer because Arabic system words scored
+ * for finance. These are the cases where the owner of the work is not a matter
+ * of judgement, and a plan that names someone else is corrected. Two matching
+ * words, not one, so a passing mention does not move a step.
+ */
+const TOPIC_OWNER: readonly { slug: string; words: readonly string[] }[] = [
+  {
+    slug: 'cto',
+    words: [
+      'قاعدة البيانات', 'الجداول', 'العلاقات', 'البنية التقنية', 'المعمارية', 'هيكل النظام', 'المخطط',
+      'برمجة', 'الكود', 'واجهة برمجية', 'التقنية', 'الخوادم', 'الاستضافة',
+      'database', 'schema', 'tables', 'architecture', 'api', 'backend', 'infrastructure', 'system design',
+    ],
+  },
+  {
+    slug: 'cfo',
+    words: ['الميزانية', 'التكلفة', 'الأسعار', 'التسعير', 'الإيراد', 'الهامش', 'دراسة الجدوى', 'التدفق النقدي', 'budget', 'pricing', 'cost', 'margin', 'revenue'],
+  },
+  {
+    slug: 'cmo',
+    words: ['التسويق', 'الحملة', 'الإعلان', 'الرسالة', 'الجمهور', 'العلامة', 'السوق', 'campaign', 'marketing', 'audience', 'brand', 'copy'],
+  },
+  {
+    slug: 'cdo',
+    words: ['الهوية البصرية', 'التصميم', 'الواجهة', 'تجربة المستخدم', 'الألوان', 'الخطوط', 'design', 'identity', 'ux', 'ui', 'layout'],
+  },
+  {
+    slug: 'clo',
+    words: ['العقود', 'الشروط والأحكام', 'الامتثال', 'المخاطر القانونية', 'الخصوصية', 'contract', 'compliance', 'terms', 'privacy', 'legal'],
+  },
+  {
+    slug: 'cro',
+    words: ['البحث', 'المصادر', 'التحقق', 'المنافسين', 'دراسة السوق', 'research', 'sources', 'competitors', 'verify'],
+  },
+  {
+    slug: 'coo',
+    words: ['مراحل التنفيذ', 'الجدول الزمني', 'التسليمات', 'سير العمل', 'المواعيد النهائية', 'schedule', 'milestones', 'deliverables', 'workflow'],
+  },
+];
+
+/** The specialist the words themselves name, if any. */
+export function topicOwner(step: PlanStep, available: readonly string[]): string | null {
+  // The title names the topic; the instruction is where the details live and
+  // where words from other departments wander in. Reading only the title keeps a
+  // passing mention from moving a step.
+  const text = step.title.toLowerCase();
+  let best: { slug: string; hits: number } | null = null;
+  for (const topic of TOPIC_OWNER) {
+    if (!available.includes(topic.slug)) continue;
+    const hits = topic.words.filter((word) => text.includes(word.toLowerCase())).length;
+    if (hits >= 2 && (!best || hits > best.hits)) best = { slug: topic.slug, hits };
+  }
+  return best?.slug ?? null;
+}
+
+/**
  * Who a plan step actually goes to.
  *
  * The director is a planner, not a worker, and a plan that names him leaves the
@@ -305,21 +376,30 @@ export function routeSteps(
     // correct assignment is never second-guessed on a near tie.
     const directorTookIt = !named || named.id === directorId;
     const namedScore = named ? score(named, step) : -1;
-    const clearlyBetter = !directorTookIt && bestScore > 0 && bestScore - namedScore >= 2;
+    // Only move a step off a named specialist on strong evidence: they scored
+    // nothing for it and someone else scored clearly. A weak nudge is how a
+    // correct assignment gets moved to the wrong person.
+    const owned = topicOwner(step, specialists.map((employee) => employee.slug));
+    const clearlyBetter = !directorTookIt && owned !== null && owned !== named?.slug;
     if (!directorTookIt && !clearlyBetter) return step;
+    const target = (owned ? roster.find((employee) => employee.slug === owned) : null) ?? best;
     const was = step.employee || 'nobody';
-    const why = directorTookIt ? 'the plan named the director or nobody' : `${was} scored ${namedScore} on this work and ${best.slug} scored ${bestScore}`;
-    notes.push(`"${step.title}" was planned for ${was} and was routed to ${best.slug} (${why})`);
+    const why = directorTookIt
+      ? 'the plan named the director or nobody'
+      : owned
+        ? `the work names ${owned}'s subject`
+        : `${was} scored ${namedScore} on this work and ${best.slug} scored ${bestScore}`;
+    notes.push(`"${step.title}" was planned for ${was} and was routed to ${target.slug} (${why})`);
     return {
       ...step,
-      employee: best.slug,
-      instruction: `${step.instruction}\n\n[routed: the plan named ${was}; this step belongs to ${best.slug} (${best.role})]`,
+      employee: target.slug,
+      instruction: `${step.instruction}\n\n[routed: the plan named ${was}; this step belongs to ${target.slug} (${target.role})]`,
     };
   });
   return { steps: routed, notes };
 }
 
-export type Review = { verdict: Verdict; problems: string[]; mustFix: string[] };
+export type Review = { verdict: Verdict; problems: string[]; mustFix: string[]; assumptions: string[] };
 
 /** A reviewer's decision, or null when the reply is not a decision at all. */
 export function parseReview(reply: string): Review | null {
@@ -329,7 +409,7 @@ export function parseReview(reply: string): Review | null {
   if (raw !== 'pass' && raw !== 'fail') return null;
   const list = (value: unknown): string[] =>
     Array.isArray(value) ? value.map((entry) => text(entry)).filter(Boolean) : text(value) ? [text(value)] : [];
-  return { verdict: raw, problems: list(object.problems), mustFix: list(object.must_fix) };
+  return { verdict: raw, problems: list(object.problems), mustFix: list(object.must_fix), assumptions: list(object.assumptions) };
 }
 
 /**

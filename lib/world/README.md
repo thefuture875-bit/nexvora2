@@ -22,7 +22,10 @@ the build, the tests and the site all work with no database configured.
 | `ai/pricing.ts` | USD per million tokens per provider and model, with dated windows. |
 | `ai/gateway.ts` | `callModel`: budget check, fallback chain, every attempt recorded. |
 | `ai/registry.ts` | One adapter and one key variable per provider. |
-| `run-task.ts` | `runTask`: claim once, call, write the output and totals back. |
+| `run-task.ts` | `runTask`: claim once, call, write the output and totals back. One task, one call: the old path, kept for the single-task route and the tests. |
+| `hard-work.ts` | The protocol: work, plan, review, consultation and report contracts in Arabic and English, the JSON readers that repair a plan and refuse an unreadable verdict, and `routeSteps`, which sends each step to the specialist who owns it. |
+| `memory.ts` | What the next piece of work is told: one employee's recent finished work, the briefs the company has already been given, and today's date. |
+| `run-brief.ts` | `runBrief`: one owner brief becomes a plan, steps, a review of each step, a revision when a review fails, and a report written from the record. |
 | `env.ts` | Reads `WORLD_DATABASE_URL` or `DATABASE_URL`. |
 | `index.ts` | The public surface. |
 
@@ -191,9 +194,12 @@ queued ──► running ──► succeeded
 ## The roster
 
 Eight people, named by the owner, one per specialism, all on
-`gemini-flash-latest` with `gemini-3.5-flash-lite` as the fallback and a
-`monthly_budget_usd` of 2 each: sixteen dollars a month for the whole company
-until the owner raises it.
+`gemini-flash-latest` with `gemini-3.5-flash-lite` as the fallback, a
+temperature of 0.3, an output cap of 8000 tokens, and a `monthly_budget_usd` of
+5 each: forty dollars a month for the whole company until the owner raises it.
+Every system prompt is a role definition: what the person owns, how they work,
+what a deliverable in their field looks like, what they refuse, and the point at
+which they stop and escalate.
 
 | Slug | Arabic | English | Title | Department | Language |
 | --- | --- | --- | --- | --- | --- |
@@ -213,6 +219,49 @@ the roster itself, with the hard rule that he names nobody outside it and says
 what is missing instead of inventing a colleague; the first real run failed
 exactly there, inventing five people the company did not have.
 
+## A run: how one brief is worked
+
+`runBrief(runId, deps)` is the whole pipeline. Every model call it makes is a row
+in `world_tasks` with a `kind`, so the office, the console and the spend record
+see the work as it happens, and a run can be read afterwards step by step.
+
+1. **Plan** (`kind: plan`, the director). The brief becomes a goal and 1..N
+   steps, each naming an employee by slug and carrying a checkable acceptance
+   line. The reply is repaired rather than trusted: an unknown slug keeps its
+   step, a missing criterion gets the default one, and a plan that cannot be read
+   at all becomes one step and says so in the report.
+2. **Route** (`routeSteps`). The director is not a worker. A step planned for the
+   director or for nobody, and a step whose named specialist clearly does not own
+   the work, goes to the specialist whose own definition of the job matches it.
+   Every correction is written onto the step and into the report.
+3. **Work** (`kind: work`). The named employee gets the owner's brief, the goal,
+   the step's instruction and criterion, the earlier steps' results, their own
+   recent finished work, the roster, and today's date. They may ask one colleague
+   one question, by ending with `{"ask": {...}}`; the pipeline runs that colleague
+   (`kind: consult`) and gives the answer back to them for their final answer.
+4. **Review** (`kind: review`). Someone who is not the author reads the output
+   against the acceptance criterion and returns `{"verdict": "pass"|"fail",
+   "problems": [...], "must_fix": [...]}`. Stopping at a decision that belongs to
+   the owner is a pass; inventing a number to satisfy a criterion is not.
+5. **Revise** (`kind: revision`) once, with the reviewer's problems and required
+   fixes attached. A step that fails twice, or whose review never returns a
+   readable verdict, is recorded `unverified`, never done.
+6. **Report** (`kind: report`, the director) from the record only. If that call
+   cannot run, `mechanicalReport` assembles the same facts from the record, so a
+   failed call never loses the work.
+
+Ceilings: `DEFAULT_MAX_RUN_COST_USD` stops the spending, `DEFAULT_MAX_RUN_MS` the
+clock. Both are measured, not rounded: a call takes 2-3s when it works and up to
+the 30s per-attempt timeout when the primary model refuses and the fallback
+answers, so a run of N steps is `2 + 2N + 2` calls. `runEstimate(steps)` returns
+that count, the minutes and the dollars before a run starts. The gateway also
+refuses a call once an employee's month is spent, so a step that cannot run is
+reported as failed with the reason, never quietly skipped.
+
+A run's verdict is `pass` when every step was checked and held, `fail` when a
+step did not finish, and `unverified` when anything was left unchecked. The
+console shows that per step, with the reviewer's own words.
+
 ## Rules the stores enforce
 
 - One employee per slug; slugs are lowercase and hyphenated.
@@ -223,6 +272,10 @@ exactly there, inventing five people the company did not have.
 - A retry points at the task it repeats (`retry_of`) and starts `queued`.
 - Every model attempt is a row in `world_llm_calls`, so spend per employee per
   month is a query, not a guess.
+- A run is claimed once and finishes once, like a task.
+- A task keeps its own lifecycle whatever a reviewer decided: a verdict is
+  metadata, not a status, so the record shows both what happened and what was
+  thought of it.
 - Money is USD rounded to six decimals.
 
 The tables are prefixed `world_` so they can share a database with anything the

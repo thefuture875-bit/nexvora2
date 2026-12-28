@@ -9,6 +9,7 @@ import {
   reviewSummary,
   withStepCap,
 } from '../lib/world/hard-work.ts';
+import { unsourcedFigures } from '../lib/world/figures.ts';
 
 const ROSTER = ['ceo', 'cto', 'cmo', 'cfo', 'coo', 'cdo', 'cro', 'clo'];
 
@@ -51,10 +52,23 @@ test('a plan that cannot be read is null, so the caller can fall back to one ste
 
 test('a review is a verdict plus reasons, and anything else is no verdict at all', () => {
   const failed = parseReview('```json\n{"verdict": "FAIL", "problems": ["the figure has no source"], "must_fix": ["label it unverified"]}\n```');
-  assert.deepEqual(failed, { verdict: 'fail', problems: ['the figure has no source'], mustFix: ['label it unverified'] });
-  assert.deepEqual(parseReview('{"verdict": "pass"}'), { verdict: 'pass', problems: [], mustFix: [] });
+  assert.deepEqual(failed, { verdict: 'fail', problems: ['the figure has no source'], mustFix: ['label it unverified'], assumptions: [] });
+  assert.deepEqual(parseReview('{"verdict": "pass"}'), { verdict: 'pass', problems: [], mustFix: [], assumptions: [] });
+
+  const withAssumptions = parseReview(
+    '{"verdict": "fail", "problems": ["a price with no basis"], "must_fix": ["show the inputs"], "assumptions": ["20,000 EGP monthly cost — needs a supplier quote"]}',
+  );
+  assert.ok(withAssumptions, 'a fail verdict that carries assumptions is still a review');
+  assert.deepEqual(withAssumptions, {
+    verdict: 'fail',
+    problems: ['a price with no basis'],
+    mustFix: ['show the inputs'],
+    assumptions: ['20,000 EGP monthly cost — needs a supplier quote'],
+  });
+
   assert.equal(parseReview('looks good to me'), null);
   assert.equal(parseReview('{"verdict": "maybe"}'), null);
+  assert.equal(parseReview('{"problems": ["a problem without a verdict"]}'), null, 'a review without a verdict is no review');
 });
 
 test('a colleague request is lifted out of the answer, never left in the deliverable', () => {
@@ -69,10 +83,10 @@ test('a colleague request is lifted out of the answer, never left in the deliver
 test('the step cap reaches the contract, and a review summary names who decided', () => {
   assert.equal(withStepCap('at most {MAX_STEPS} steps', 4), 'at most 4 steps');
   assert.equal(
-    reviewSummary({ verdict: 'fail', problems: ['missing source'], mustFix: ['add one'] }, 'Youssef'),
+    reviewSummary({ verdict: 'fail', problems: ['missing source'], mustFix: ['add one'], assumptions: [] }, 'Youssef'),
     'Youssef: fail — missing source. Must fix: add one',
   );
-  assert.equal(reviewSummary({ verdict: 'pass', problems: [], mustFix: [] }, 'Heba'), 'Heba: pass');
+  assert.equal(reviewSummary({ verdict: 'pass', problems: [], mustFix: [], assumptions: [] }, 'Heba'), 'Heba: pass');
 });
 
 test('a step the director planned for himself is routed to the specialist who owns it', async () => {
@@ -103,5 +117,110 @@ test('a step the director planned for himself is routed to the specialist who ow
   ];
   const second = routeSteps(misrouted, roster, 'e-ceo');
   assert.equal(second.steps[0].employee, 'cdo', 'design work leaves finance for the designer');
+
+  // The case that failed on a real brief: system design and schema named to the CFO.
+  const architecture = [
+    { employee: 'cfo', title: 'تصميم البنية التقنية وقاعدة البيانات', instruction: 'صمّم قاعدة البيانات والجداول والعلاقات بين الكيانات.', acceptance: 'f' },
+  ];
+  const withCto = [...roster, { slug: 'cto', id: 'e-cto', role: 'Chief Technology Officer', department: 'Technology', systemPrompt: 'البرمجة ومعمارية الأنظمة ومراجعة الكود.' }];
+  const third = routeSteps(architecture, withCto, 'e-ceo');
+  assert.equal(third.steps[0].employee, 'cto', 'a database design belongs to the CTO, not the CFO');
+  assert.match(third.notes[0], /routed to cto/);
   assert.equal(second.steps[1].employee, 'cfo', 'a correct assignment is left alone');
+});
+
+test('a figure with no basis in the record cannot pass, and a stated one is left alone', async () => {
+  const { unsourcedFigures, splitAssumptions } = await import('../lib/world/figures.ts');
+  const record = 'عميل طلب عرض سعر لموقع تعريفي من خمس صفحات.';
+  const invented = 'السعر 15,750 EGP: تكلفة مباشرة 1,500 EGP وهامش 50%.';
+  assert.deepEqual(unsourcedFigures(invented, record).sort(), ['1500', '15750', '50'].sort());
+
+  // The same price with its assumptions declared at the end is allowed to stand.
+  // Every figure the owner could act on is declared, derived ones included: a
+  // price computed from an assumed cost is still a figure with no basis.
+  const declared = `${invented}\n\n### افتراضات تحتاج تأكيد\n- التكلفة المباشرة 1,500 EGP — تحتاج عرض سعر من المزوّد.\n- السعر 15,750 EGP وهامش 50% مشتقان من هذه التكلفة، وكلاهما يحتاج تأكيد المدخل أولًا.`;
+  assert.deepEqual(unsourcedFigures(declared, record), []);
+
+  // Labels and names are not quantities.
+  assert.deepEqual(unsourcedFigures('1. الخطوة الأولى\n2. الخطوة الثانية\nNEXVORA2 و v3.1', record), []);
+  assert.equal(splitAssumptions(declared).body.includes('افتراضات'), false);
+});
+
+test('a cited link that the record does not contain is flagged, and one it does is not', async () => {
+  const { unsourcedLinks } = await import('../lib/world/figures.ts');
+  const record = 'المصدر المتاح: https://example.org/report';
+  assert.deepEqual(unsourcedLinks('كما ورد في https://example.org/report', record), []);
+  assert.deepEqual(unsourcedLinks('كما ورد في https://made-up.example.com/x', record), ['https://made-up.example.com/x']);
+});
+
+test('arithmetic the brief asked for is not an invented figure', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'لدينا ميزانية تسويق شهرية 4,000 جنيه، وسعر الساعة للفريق 200 جنيه، ومدة المشروع 6 أسابيع.';
+  // A weekly plan that uses the given figures and one honest total.
+  const honest = 'التكلفة الأسبوعية للفريق 1,200 جنيه (200 × 6 ساعات)، والإجمالي 5,200 جنيه (4,000 + 1,200) على مدى 6 أسابيع.';
+  const missing = unsourcedFigures(honest, record);
+  assert.deepEqual(missing, [], `honest arithmetic was flagged: ${missing.join(', ')}`);
+  // A figure nobody gave and no arithmetic explains is still caught.
+  assert.deepEqual(unsourcedFigures('السعر 15,750 جنيه.', record), ['15750']);
+  // A divisor the brief never gave is caught: "4 weeks in a month" is an
+  // assumption, and it is the author's job to say so.
+  assert.deepEqual(unsourcedFigures('الميزانية الأسبوعية 1,000 جنيه (4,000 على 4 أسابيع).', record), ['4']);
+});
+
+test('a number the brief wrote as a word is not an invented figure', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'عميل طلب عرض سعر لموقع تعريفي من خمس صفحات.';
+  // The author writes the page count as a digit: it is the owner's own number.
+  assert.deepEqual(unsourcedFigures('عرض سعر لموقع من 5 صفحات.', record), []);
+  assert.deepEqual(unsourcedFigures('A quote for a five-page site.', 'a five page site'), []);
+  // A figure that nobody wrote, in words or digits, is still caught.
+  assert.deepEqual(unsourcedFigures('عرض سعر لموقع من 12 صفحة.', record), ['12']);
+});
+
+test('a rounded division is not an invented figure', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'ميزانية تسويق شهرية 4,000 جنيه، ومدة الحملة 6 أسابيع.';
+  // 4,000 over 6 weeks: the author may round up or down, and either is the same sum.
+  for (const written of ['666.66', '666.67', '666.68', '667']) {
+    const missing = unsourcedFigures(`الإنفاق الأسبوعي ${written} جنيه.`, record);
+    assert.deepEqual(missing, [], `${written} was flagged: ${missing.join(', ')}`);
+  }
+  // A figure a percent away from any arithmetic is still caught.
+  assert.deepEqual(unsourcedFigures('الإنفاق الأسبوعي 1,250 جنيه.', record), ['1250']);
+});
+
+test('a number used as an index is a label, not a figure', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'ميزانية 4,000 جنيه ومدة 6 أسابيع.';
+  for (const line of ['الأسبوع 2: 666.67 جنيه.', 'week 3: 666.67 EGP', 'tier 2: 4,000 EGP']) {
+    assert.deepEqual(unsourcedFigures(line, record), [], `${line} was flagged`);
+  }
+  assert.deepEqual(unsourcedFigures('نحتاج 2 مصممين.', record), ['2']);
+});
+
+test('list structure is not a figure, and a priced offer still is', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'نطاق نظام إدارة صالون: الكاشير، الحجز، الموظفون، الحسابات، المخزون.';
+  const structured = ['1. الكاشير', '2) الحجز', '| 1 | جدول المستخدمين |', '| 2 | جدول الخدمات |', '3'].join('\n');
+  assert.deepEqual(unsourcedFigures(structured, record), [], 'structure was read as figures');
+  // A price in the same document is still a price.
+  assert.deepEqual(unsourcedFigures('1. الكاشير: 8,500 جنيه', record), ['8500']);
+});
+
+test('a chained label is a label: "phase 2 and 3" and "screen 3" are not figures', () => {
+  const record = 'نطاق المرحلة الأولى لنظام إدارة صالون.';
+  assert.deepEqual(unsourcedFigures('نطاق المرحلة الأولى.\nالمرحلة 2 والمرحلة 3: سطر لكل واحدة.', record), []);
+  assert.deepEqual(unsourcedFigures('Phase 1 is the build. Phase 2 and 3 are one line each.', record), []);
+  assert.deepEqual(unsourcedFigures('شاشة 3: الحقول والإجراءات.\nScreen 12: the fields.', record), []);
+});
+
+test('a price is still a price: the exemption does not swallow a real figure', () => {
+  const record = 'نطاق المرحلة الأولى.';
+  assert.deepEqual(unsourcedFigures('المرحلة 2: 15,000 جنيه.', record), ['15000']);
+});
+
+test('markdown furniture before a list marker is still a marker', () => {
+  const record = 'نطاق المرحلة الأولى.';
+  const doc = '#### 1. شاشة تسجيل الدخول\n#### 2. شاشة المواعيد\n- خطوة 1: يفتح الكاشير الشاشة.\n- خطوة 2: يختار الخدمة.';
+  assert.deepEqual(unsourcedFigures(doc, record), []);
 });
