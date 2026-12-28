@@ -64,7 +64,7 @@ Rules:
 - The goal is one sentence, in the owner's terms, saying what will exist when this is done.
 - Between one and {MAX_STEPS} steps. Fewer is better: two real steps beat five thin ones.
 - Every step names one employee from the roster by slug, and only from the roster.
-- Route to the specialist who owns the work. Take a step yourself only when no specialist owns it (a brief that is purely a decision between departments), and say in the instruction why you took it.
+- Route every step to the specialist who owns the work. You are not a worker: you plan and you report, and the list of people you may name does not include you.
 - Every step is independently executable: its instruction must contain everything the executor needs, because they will not see this plan or the other steps' outputs unless you put them in the instruction.
 - Every acceptance line must be checkable by someone reading the output: say what must be present, what must be sourced, what must not appear.
 - Order the steps so each can use the previous one's output where that helps.
@@ -82,7 +82,7 @@ Reply with only this JSON object, no prose before or after:
 - الهدف جملة واحدة، بلغة المالك، تقول ما الذي سيكون موجودًا عند الانتهاء.
 - من خطوة إلى {MAX_STEPS} خطوات. الأقل أفضل: خطوتان حقيقيتان أفضل من خمس خطوات هزيلة.
 - كل خطوة تُسمّي موظفًا واحدًا من الفريق بالـ slug، ومن الفريق فقط.
-- أسنِد العمل إلى صاحب التخصص. لا تأخذ خطوة لنفسك إلا إذا لم يكن لها صاحب بين المتخصصين (موجز قرار بين أقسام)، واذكر في التعليمات لماذا أخذتها.
+- أسنِد كل خطوة إلى صاحب التخصص. أنت لست منفّذًا: أنت تخطّط وتكتب التقرير، وقائمة من يجوز لك تسميتهم لا تشملك.
 - كل خطوة قابلة للتنفيذ باستقلال: تعليماتها تحتوي كل ما يحتاجه المنفّذ، لأنه لن يرى هذه الخطة ولا مخرجات الخطوات الأخرى إلا إذا وضعتها أنت في التعليمات.
 - كل سطر معيار إنجاز يجب أن يستطيع أحدهم التحقق منه بقراءة المخرَج: قل ما يجب أن يوجد، وما يجب أن يكون موثّقًا بمصدر، وما يجب ألا يظهر.
 - رتّب الخطوات بحيث تستفيد كل خطوة من مخرَج ما قبلها حيث يفيد ذلك.
@@ -246,6 +246,77 @@ export function parsePlan(
   }
   if (!goal || steps.length === 0) return null;
   return { goal, source: 'model', steps };
+}
+
+/**
+ * Who a plan step actually goes to.
+ *
+ * The director is a planner, not a worker, and a plan that names him leaves the
+ * specialist idle and the work in the wrong hands. A prompt rule alone did not
+ * hold (two runs in a row put the work on the CEO), so the plan is corrected
+ * here as well: a step naming the director, or naming nobody, goes to the
+ * specialist whose own definition of their job matches the step most closely,
+ * and the correction is recorded on the step so the report can say it happened.
+ */
+export function routeSteps(
+  steps: readonly PlanStep[],
+  roster: readonly { slug: string; id: string; role: string; department: string; systemPrompt: string }[],
+  directorId: string,
+): { steps: PlanStep[]; notes: string[] } {
+  const specialists = roster.filter((employee) => employee.id !== directorId);
+  const notes: string[] = [];
+  if (specialists.length === 0) return { steps: [...steps], notes: ['there was no specialist to route the work to'] };
+
+  // Arabic glues its articles and conjunctions onto the word (و، ال، بال، لل), so a
+  // raw token match misses "الرسالة" against "والرسالة". Strip the prefixes before
+  // comparing, and compare on the stem so a suffix does not hide a hit.
+  const PREFIXES = ['وال', 'بال', 'كال', 'فال', 'لل', 'ال', 'و', 'ب', 'ل', 'ف', 'ك'];
+  const stem = (word: string): string => {
+    for (const prefix of PREFIXES) {
+      if (word.startsWith(prefix) && word.length - prefix.length >= 3) return word.slice(prefix.length);
+    }
+    return word;
+  };
+  const words = (value: string): string[] =>
+    value
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word.length > 3)
+      .map(stem);
+
+  const score = (specialist: (typeof specialists)[number], step: PlanStep): number => {
+    const owned = words(`${specialist.role} ${specialist.department} ${specialist.systemPrompt}`);
+    let hits = 0;
+    for (const word of words(`${step.title} ${step.instruction}`)) {
+      if (owned.includes(word)) hits += 1;
+      else if (word.length >= 5 && owned.some((candidate) => candidate.startsWith(word.slice(0, 5)))) hits += 1;
+    }
+    return hits;
+  };
+
+  const routed = steps.map((step) => {
+    const named = roster.find((employee) => employee.slug === step.employee);
+    const ranked = [...specialists].sort((a, b) => score(b, step) - score(a, step));
+    const best = ranked[0];
+    const bestScore = score(best, step);
+    // Two ways a plan puts work in the wrong hands: the director takes it, or it
+    // names a specialist whose own definition of the job barely mentions it while
+    // someone else's describes it. The second only overrides a clear winner, so a
+    // correct assignment is never second-guessed on a near tie.
+    const directorTookIt = !named || named.id === directorId;
+    const namedScore = named ? score(named, step) : -1;
+    const clearlyBetter = !directorTookIt && bestScore > 0 && bestScore - namedScore >= 2;
+    if (!directorTookIt && !clearlyBetter) return step;
+    const was = step.employee || 'nobody';
+    const why = directorTookIt ? 'the plan named the director or nobody' : `${was} scored ${namedScore} on this work and ${best.slug} scored ${bestScore}`;
+    notes.push(`"${step.title}" was planned for ${was} and was routed to ${best.slug} (${why})`);
+    return {
+      ...step,
+      employee: best.slug,
+      instruction: `${step.instruction}\n\n[routed: the plan named ${was}; this step belongs to ${best.slug} (${best.role})]`,
+    };
+  });
+  return { steps: routed, notes };
 }
 
 export type Review = { verdict: Verdict; problems: string[]; mustFix: string[] };

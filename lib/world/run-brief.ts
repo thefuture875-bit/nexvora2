@@ -11,6 +11,7 @@ import {
   parsePlan,
   parseReview,
   reviewSummary,
+  routeSteps,
   withStepCap,
   type Review,
 } from './hard-work.ts';
@@ -39,12 +40,27 @@ import type { Employee, PlanStep, Run, RunPlan, Task, Verdict } from './types.ts
  * cannot run is reported as failed rather than quietly skipped.
  */
 
-export const DEFAULT_MAX_STEPS = 4;
+export const DEFAULT_MAX_STEPS = 3;
 export const DEFAULT_MAX_REVISIONS = 1;
 /** A run stops spending here even if the plan wanted more. */
 export const DEFAULT_MAX_RUN_COST_USD = 0.3;
-/** Leaves room inside a 300s function for the report after the last step. */
-export const DEFAULT_MAX_RUN_MS = 210_000;
+/**
+ * Measured, not rounded: on the live key a model call takes 2-3s when it works
+ * and 2-30s when the primary model refuses and the fallback answers (30s is the
+ * per-attempt timeout). A step is a work call plus a review, plus a revision and
+ * a second review when the first fails: call it four calls at the worst measured
+ * 30s, so 2 + 2*maxSteps + 2 calls of headroom. For three steps that is 10 calls
+ * and 300s, which does not fit a 300s function, so the ceiling is held at 240s
+ * and the last step is reported as skipped rather than half-run.
+ */
+export const MEASURED_CALL_MS = 30_000;
+export const DEFAULT_MAX_RUN_MS = 240_000;
+
+/** What a run of this size costs before it starts: calls x measured call time, and calls x measured call price. */
+export function runEstimate(maxSteps: number = DEFAULT_MAX_STEPS): { calls: number; minutes: number; usd: number } {
+  const calls = 2 + 2 * maxSteps + 2;
+  return { calls, minutes: Math.round((calls * MEASURED_CALL_MS) / 60_000), usd: Math.round(calls * 0.0025 * 1000) / 1000 };
+}
 
 export type RunBriefDeps = GatewayDeps & {
   maxSteps?: number;
@@ -448,6 +464,7 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
       return { ran: true, reason: null, run: failed, steps };
     }
     const director = employees.find((employee) => employee.slug === 'ceo') ?? employees[0];
+    const specialists = employees.filter((employee) => employee.id !== director.id);
     const today = todayLine(now());
 
     // 1. The plan.
@@ -458,8 +475,8 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
       title: `Plan: ${claimed.title}`,
       system: `${director.systemPrompt}\n\n${withStepCap(PLAN_CONTRACT[director.language], maxSteps)}`,
       user: `${director.language === 'ar' ? 'موجز المالك بكلماته' : "The owner's brief, in his words"}:\n"""\n${claimed.brief}\n"""\n\n${
-        director.language === 'ar' ? 'الفريق' : 'The roster'
-      }:\n${rosterLine(employees)}\n\n${
+        director.language === 'ar' ? 'من يجوز لك تسميتهم (أنت لست منهم)' : 'The people you may name (you are not one of them)'
+      }:\n${rosterLine(specialists.length ? specialists : employees)}\n\n${
         director.language === 'ar' ? 'موجزات سابقة للشركة (لا تُعِد عملها)' : 'Earlier briefs this company has been given (do not repeat that work)'
       }:\n${history || (director.language === 'ar' ? 'لا شيء.' : 'none.')}\n\n${
         director.language === 'ar' ? `اليوم: ${today}. أقصى عدد خطوات: ${maxSteps}.` : `Today is ${today}. At most ${maxSteps} steps.`
@@ -472,6 +489,13 @@ export async function runBrief(runId: string, deps: RunBriefDeps): Promise<RunBr
       defaultAcceptance: DEFAULT_ACCEPTANCE[director.language],
     });
     let planNote: string | null = null;
+    if (plan) {
+      const routed = routeSteps(plan.steps, employees, director.id);
+      if (routed.notes.length) {
+        plan = { ...plan, steps: routed.steps };
+        planNote = routed.notes.join('; ');
+      }
+    }
     if (!plan) {
       planNote = 'the director\'s plan could not be read as JSON, so one step ran instead';
       plan = {

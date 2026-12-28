@@ -74,3 +74,34 @@ test('the step cap reaches the contract, and a review summary names who decided'
   );
   assert.equal(reviewSummary({ verdict: 'pass', problems: [], mustFix: [] }, 'Heba'), 'Heba: pass');
 });
+
+test('a step the director planned for himself is routed to the specialist who owns it', async () => {
+  const { routeSteps } = await import('../lib/world/hard-work.ts');
+  const roster = [
+    { slug: 'ceo', id: 'e-ceo', role: 'Chief Executive Officer', department: 'Executive', systemPrompt: 'أنت تخطّط وتكتب التقرير.' },
+    { slug: 'cfo', id: 'e-cfo', role: 'Chief Financial Officer', department: 'Finance', systemPrompt: 'الميزانيات وتحليل التكلفة والإيراد والتقارير المالية والتسعير.' },
+    { slug: 'cmo', id: 'e-cmo', role: 'Chief Marketing Officer', department: 'Marketing', systemPrompt: 'استراتيجية التسويق والحملات والرسالة والجمهور.' },
+    { slug: 'cdo', id: 'e-cdo', role: 'Chief Design Officer', department: 'Design', systemPrompt: 'الهوية البصرية وتصميم الواجهات وتجربة المستخدم والألوان والخطوط.' },
+  ];
+  const steps = [
+    { employee: 'ceo', title: 'تحديد أسعار الباقات', instruction: 'حدد أسعار الباقات الثلاث والتكلفة.', acceptance: 'a' },
+    { employee: '', title: 'كتابة رسالة الإطلاق', instruction: 'اكتب الرسالة والحملة للجمهور.', acceptance: 'b' },
+    { employee: 'cmo', title: 'Post', instruction: 'Write it.', acceptance: 'c' },
+  ];
+  const { steps: routed, notes } = routeSteps(steps, roster, 'e-ceo');
+  assert.equal(routed[0].employee, 'cfo', 'pricing goes to finance, not to the director');
+  assert.equal(routed[1].employee, 'cmo', 'an unnamed step goes to the matching specialist');
+  assert.equal(routed[2].employee, 'cmo', 'a correctly routed step is left alone');
+  assert.match(routed[0].instruction, /\[routed: the plan named ceo/);
+  assert.equal(notes.length, 2);
+
+  // A step the plan gave to the wrong specialist is moved when the evidence is
+  // clear, and left alone when it is not.
+  const misrouted = [
+    { employee: 'cfo', title: 'تحديد الهوية البصرية وتصميم الواجهة', instruction: 'صمّم الهوية البصرية والألوان وتجربة المستخدم للصفحة.', acceptance: 'd' },
+    { employee: 'cfo', title: 'تحديد أسعار الباقات', instruction: 'حدد أسعار الباقات والتكلفة.', acceptance: 'e' },
+  ];
+  const second = routeSteps(misrouted, roster, 'e-ceo');
+  assert.equal(second.steps[0].employee, 'cdo', 'design work leaves finance for the designer');
+  assert.equal(second.steps[1].employee, 'cfo', 'a correct assignment is left alone');
+});
