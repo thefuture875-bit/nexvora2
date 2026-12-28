@@ -140,11 +140,19 @@ export function derivedFigures(record: string, limit = 40): Set<string> {
  */
 export function unsourcedFigures(deliverable: string, record: string): string[] {
   const { body, assumptions } = splitAssumptions(deliverable);
-  const known = new Set([...figures(record), ...figures(assumptions), ...derivedFigures(record)]);
+  const known = new Set([...figures(record), ...figures(assumptions)]);
+  const derived = [...derivedFigures(record)].map(Number).filter((value) => Number.isFinite(value));
+  // A rounded division is still the division: 4,000 over 6 weeks is written
+  // 666.66, 666.67 or 666.68 depending on where the author rounded. One percent
+  // is wider than any rounding of a figure this size and far narrower than the
+  // gap to a number that came from somewhere else.
+  const nearDerived = (value: number): boolean =>
+    derived.some((candidate) => Math.abs(value - candidate) <= Math.max(0.01, Math.abs(candidate) * 0.01));
   const seen = new Set<string>();
   const missing: string[] = [];
   for (const figure of figures(body)) {
     if (known.has(figure) || seen.has(figure)) continue;
+    if (nearDerived(Number(figure))) continue;
     seen.add(figure);
     missing.push(figure);
   }

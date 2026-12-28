@@ -157,3 +157,15 @@ test('a number the brief wrote as a word is not an invented figure', async () =>
   // A figure that nobody wrote, in words or digits, is still caught.
   assert.deepEqual(unsourcedFigures('عرض سعر لموقع من 12 صفحة.', record), ['12']);
 });
+
+test('a rounded division is not an invented figure', async () => {
+  const { unsourcedFigures } = await import('../lib/world/figures.ts');
+  const record = 'ميزانية تسويق شهرية 4,000 جنيه، ومدة الحملة 6 أسابيع.';
+  // 4,000 over 6 weeks: the author may round up or down, and either is the same sum.
+  for (const written of ['666.66', '666.67', '666.68', '667']) {
+    const missing = unsourcedFigures(`الإنفاق الأسبوعي ${written} جنيه.`, record);
+    assert.deepEqual(missing, [], `${written} was flagged: ${missing.join(', ')}`);
+  }
+  // A figure a percent away from any arithmetic is still caught.
+  assert.deepEqual(unsourcedFigures('الإنفاق الأسبوعي 1,250 جنيه.', record), ['1250']);
+});
