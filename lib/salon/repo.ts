@@ -323,7 +323,7 @@ export async function listTenants(): Promise<Tenant[]> {
     many<Tenant>(
       client,
       `select s.id, s.slug, s.name, s.phone, s.subscription_state, s.subscription_price, s.subscription_renews_on, s.created_at,
-              (select count(*)::int from salon.staff st where st.salon_id = s.id) as staff_count
+              salon.platform_tenant_staff(s.id) as staff_count
          from salon.salons s order by s.created_at`,
       [],
     ),

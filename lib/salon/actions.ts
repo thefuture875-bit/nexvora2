@@ -516,7 +516,8 @@ export async function createSalonAction(formData: FormData): Promise<void> {
       });
     });
   } catch (error) {
-    const message = error instanceof Error && error.message === 'slugTaken' ? 'slugTaken' : 'required';
+    const text = error instanceof Error ? error.message : String(error);
+    const message = text === 'slugTaken' || text.includes('salons_slug_key') ? 'slugTaken' : text.includes('users_username_key') ? 'usernameTaken' : 'createFailed';
     redirect(`/salon/salons?e=${message}`);
   }
   revalidatePath('/salon/salons');

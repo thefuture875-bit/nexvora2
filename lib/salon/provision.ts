@@ -129,9 +129,9 @@ export async function provisionSalon(client: PoolClient, input: ProvisionInput):
 
   const accounts: Array<[string, string, string, 'owner' | 'manager' | 'reception' | 'barber', string | null]> = [
     [input.ownerUsername, input.ownerPassword, input.ownerName ?? 'صاحب الصالون', 'owner', null],
-    ['manager', 'Manager@2026', 'مدير الفرع', 'manager', null],
-    ['reception', 'Reception@2026', 'موظف الاستقبال', 'reception', null],
-    ['mahmoud', 'Barber@2026', 'محمود سيد', 'barber', staffIds[1] ?? staffIds[0]],
+    [`${input.slug}-manager`, 'Manager@2026', 'مدير الفرع', 'manager', null],
+    [`${input.slug}-reception`, 'Reception@2026', 'موظف الاستقبال', 'reception', null],
+    [`${input.slug}-barber`, 'Barber@2026', 'محمود سيد', 'barber', staffIds[1] ?? staffIds[0]],
   ];
   for (const [username, password, displayName, role, staffId] of accounts) {
     await client.query(
