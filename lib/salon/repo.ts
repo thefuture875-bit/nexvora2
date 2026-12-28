@@ -149,11 +149,11 @@ export async function shiftTotals(salonId: string, shiftId: string): Promise<{ c
          coalesce(sum(case when payment_method = 'card' then total end), 0) as card,
          coalesce(sum(case when payment_method = 'wallet' then total end), 0) as wallet,
          (select coalesce(sum(r.amount), 0) from salon.refunds r join salon.invoices i2 on i2.id = r.invoice_id
-           where r.method = 'cash' and r.created_at >= $2) as refunds,
+           where r.method = 'cash' and r.created_at >= $1::timestamptz) as refunds,
          count(*)::int as count
        from salon.invoices
-      where created_at >= $2 and status <> 'void'`,
-      [shiftId, shift?.opened_at ?? new Date().toISOString()],
+      where created_at >= $1::timestamptz and status <> 'void'`,
+      [shift?.opened_at ?? new Date().toISOString()],
     );
     return totals ?? { cash: '0', card: '0', wallet: '0', refunds: '0', count: 0 };
   });
@@ -183,7 +183,7 @@ export async function dashboard(salonId: string, start: string, end: string) {
          join salon.clients c on c.id = b.client_id
          join salon.staff st on st.id = b.staff_id
          join salon.services s on s.id = b.service_id
-        where b.starts_at >= now() and b.starts_at < $2 and b.status in ('confirmed', 'checked_in', 'in_service')
+        where b.starts_at >= greatest(now(), $1::timestamptz) and b.starts_at < $2 and b.status in ('confirmed', 'checked_in', 'in_service')
         order by b.starts_at limit 8`,
       [start, end],
     );
