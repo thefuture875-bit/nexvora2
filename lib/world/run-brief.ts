@@ -319,36 +319,59 @@ Their question for you: ${input.question}`;
 }
 
 /**
- * The work the owner reads: every approved step, in order, unless a later step
- * already carries what an earlier one wrote.
+ * The work the owner reads: every approved step, in order, with a section that
+ * a later step rewrote published once.
  *
- * A run's steps are usually its sections: one writes the screens, the next the
- * edge cases, and both belong in the document. When a later step rewrites the
- * whole deliverable (a final draft of the offer the first step costed), keeping
- * both would publish two versions of the same table, so a step whose lines are
- * mostly repeated further down is dropped.
+ * A run's steps are usually its sections, and steps overlap: the first step
+ * sketches the edge cases, the second writes them in full, and publishing both
+ * hands the owner a document that says the same thing twice. So the text is
+ * split into sections at its headings, and a section is dropped from an earlier
+ * step when a later step carries a heading that starts with the same word.
+ * Screens, rows and lists are not headings, so they survive: only a section a
+ * later step took over is removed.
  */
 export function approvedBody(steps: readonly StepOutcome[]): string {
   const written = steps.filter((entry) => (entry.output ?? '').trim().length > 0);
-  const kept: StepOutcome[] = [];
+  const kept: { sections: Section[] }[] = [];
   for (let index = written.length - 1; index >= 0; index -= 1) {
-    const entry = written[index];
-    const later = kept.map((item) => item.output ?? '').join('\n');
-    if (later && repeatedLater(entry.output ?? '', later)) continue;
-    kept.unshift(entry);
+    const later = new Set(kept.flatMap((entry) => entry.sections.map((section) => section.key)).filter(Boolean));
+    const sections = sectionsOf(written[index].output ?? '').filter((section) => !section.key || !later.has(section.key));
+    if (sections.length) kept.unshift({ sections });
   }
-  return kept.map((entry) => (entry.output ?? '').trim()).join('\n\n---\n\n');
+  return kept.map((entry) => entry.sections.map((section) => section.text.trim()).join('\n\n')).join('\n\n---\n\n');
 }
 
-/** True when most of what a step wrote is already in the text below it. */
-function repeatedLater(text: string, later: string): boolean {
-  const lines = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 20);
-  if (lines.length < 3) return false;
-  const hits = lines.filter((line) => later.includes(line)).length;
-  return hits / lines.length >= 0.7;
+type Section = { key: string; text: string };
+
+/** The first word of a heading, folded, so two headings for the same subject match. */
+function headingKey(heading: string): string {
+  const words = heading
+    .replace(/[#*_`()[\]«»"'.:،؛]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return (words[0] ?? '').toLowerCase();
+}
+
+/** Split a deliverable into its headings; anything before the first one is its own section. */
+function sectionsOf(text: string): Section[] {
+  const sections: Section[] = [];
+  let current: Section = { key: '', text: '' };
+  const flush = (): void => {
+    if (current.text.trim()) sections.push(current);
+  };
+  for (const line of text.split('\n')) {
+    const heading = /^#{1,6}\s+(.+)$/.exec(line) ?? /^([^\s#|>-][^:]{2,60}):\s*$/.exec(line);
+    if (heading) {
+      flush();
+      current = { key: headingKey(heading[1]), text: `${line}\n` };
+      continue;
+    }
+    current.text += `${line}\n`;
+  }
+  flush();
+  return sections;
 }
 
 /** The lines above the work: what happened, and what the owner must decide. */

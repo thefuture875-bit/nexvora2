@@ -214,3 +214,31 @@ test('a run whose steps are sections publishes both, not just the last', async (
   assert.ok(outcome.run?.output?.includes('Screen B'), 'the first step is published too');
   assert.ok(outcome.run?.output?.includes('No-show'), 'and the second one');
 });
+
+test('a section a later step rewrote is published once, not twice', async () => {
+  const repository = new MemoryWorldRepository(SEED_EMPLOYEES);
+  const run = await repository.createRun({ title: 'Scope it', brief: 'Write the phase one scope.' });
+  const plan = JSON.stringify({
+    goal: 'A phase one scope',
+    steps: [
+      { employee: 'cfo', title: 'Screens and a sketch', instruction: 'Screens.', acceptance: 'Screens.' },
+      { employee: 'coo', title: 'The detail', instruction: 'Detail.', acceptance: 'Detail.' },
+    ],
+  });
+  const first = 'Screen A: the till.\n\nالحالات الحدية:\n- زبون بدون حجز: تذكرة فورية.\n- عدم حضور: يتحرر الموعد.';
+  const second = '### الحالات الحدية (خطوة بخطوة)\n- زبون بدون حجز: يفتح الاستقبال تذكرة فورية ويدرجها في الطابور.\n- عدم حضور: يتحرر الموعد بعد المدة النظامية.\n\n### المراحل اللاحقة\n- المرحلة الثانية: ربط عدة فروع.';
+  const { fetch } = scriptedFetch([
+    () => answer(plan),
+    () => answer(first),
+    () => answer('{"verdict": "pass"}'),
+    () => answer(second),
+    () => answer('{"verdict": "pass"}'),
+    () => answer('Both checked.'),
+  ]);
+  const outcome = await runBrief(run.id, { repository, fetch, env: ENV });
+  const published = outcome.run?.output ?? '';
+  assert.ok(published.includes('Screen A'), 'the screens survive');
+  assert.ok(published.includes('يتحرر الموعد بعد المدة النظامية'), 'the fuller edge cases are published');
+  assert.ok(!published.includes('زبون بدون حجز: تذكرة فورية.'), 'the earlier sketch of the same section is not published');
+  assert.equal(published.split('الحالات الحدية').length - 1, 1, 'the section appears once');
+});
