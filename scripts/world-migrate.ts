@@ -4,12 +4,16 @@
  *   WORLD_DATABASE_URL=postgres://... node --experimental-strip-types scripts/world-migrate.ts
  *
  * `DATABASE_URL` is accepted as a fallback name. `--dry-run` lists what would be
- * applied without connecting to anything. Nothing in the build, the tests or the
- * site runs this file: it is only ever started by hand.
+ * applied without connecting to anything. `--migrations-only` applies the SQL
+ * and leaves every employee row alone, which is what a schema change on a live
+ * company wants: the seed would otherwise also refresh prompts and limits on
+ * rows that already exist. Nothing in the build, the tests or the site runs
+ * this file: it is only ever started by hand.
  */
 import pg from 'pg';
-import { readMigrations, runMigrations } from '../lib/world/migrate.ts';
-import { SEED_EMPLOYEES, seedEmployees, seedProblems } from '../lib/world/seed.ts';
+import { readMigrations } from '../lib/world/migrate.ts';
+import { SEED_EMPLOYEES, seedProblems } from '../lib/world/seed.ts';
+import { migrateDatabase, parseMigrateArgs } from '../lib/world/migrate-database.ts';
 import { databaseUrlFromEnv } from '../lib/world/env.ts';
 
 const MIGRATIONS_DIR = new URL('../lib/world/migrations/', import.meta.url).pathname;
@@ -26,20 +30,33 @@ export function describeTarget(url: string): string {
 
 async function main(): Promise<number> {
   const args = process.argv.slice(2);
-  const dryRun = args.includes('--dry-run');
   const migrations = readMigrations(MIGRATIONS_DIR);
 
-  const problems = seedProblems(SEED_EMPLOYEES);
-  if (problems.length) {
-    console.error(`seed data is invalid:\n- ${problems.join('\n- ')}`);
+  let request;
+  try {
+    request = parseMigrateArgs(args);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
 
-  if (dryRun) {
+  if (request.seed) {
+    const problems = seedProblems(SEED_EMPLOYEES);
+    if (problems.length) {
+      console.error(`seed data is invalid:\n- ${problems.join('\n- ')}`);
+      return 1;
+    }
+  }
+
+  if (request.dryRun) {
     console.log(`migrations in ${MIGRATIONS_DIR}:`);
     for (const migration of migrations) console.log(`  ${migration.version}_${migration.name}`);
-    for (const employee of SEED_EMPLOYEES) {
-      console.log(`  ${employee.slug}: ${employee.nameAr} / ${employee.name}, ${employee.role}, ${employee.department}, ${employee.language}, $${employee.monthlyBudgetUsd}/month`);
+    if (request.seed) {
+      for (const employee of SEED_EMPLOYEES) {
+        console.log(`  ${employee.slug}: ${employee.nameAr} / ${employee.name}, ${employee.role}, ${employee.department}, ${employee.language}, $${employee.monthlyBudgetUsd}/month`);
+      }
+    } else {
+      console.log('seeding skipped: --migrations-only');
     }
     console.log('dry run: nothing was applied and no database was contacted.');
     return 0;
@@ -55,12 +72,15 @@ async function main(): Promise<number> {
   console.log(`target: ${describeTarget(url)}`);
   const pool = new pg.Pool({ connectionString: url, max: 2, connectionTimeoutMillis: 15_000 });
   try {
-    const applied = await runMigrations(pool, migrations, (line) => console.log(line));
-    console.log(applied.length ? `${applied.length} migration(s) applied` : 'schema already up to date');
-    const outcomes = await seedEmployees(pool, SEED_EMPLOYEES);
-    for (const outcome of outcomes) {
-      const state = outcome.created ? 'seeded' : outcome.replaced ? 'replaced placeholder' : 'already present';
-      console.log(`${state}: ${outcome.slug}`);
+    const outcome = await migrateDatabase(pool, migrations, { seed: request.seed, log: (line) => console.log(line) });
+    console.log(outcome.applied.length ? `${outcome.applied.length} migration(s) applied` : 'schema already up to date');
+    if (!request.seed) {
+      console.log('seeding skipped: --migrations-only');
+      return 0;
+    }
+    for (const seeded of outcome.seeded) {
+      const state = seeded.created ? 'seeded' : seeded.replaced ? 'replaced placeholder' : seeded.refreshed ? 'refreshed settings' : 'already present';
+      console.log(`${state}: ${seeded.slug}`);
     }
     return 0;
   } finally {

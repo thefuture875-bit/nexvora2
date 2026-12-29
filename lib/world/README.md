@@ -15,6 +15,7 @@ the build, the tests and the site all work with no database configured.
 | `repository-memory.ts` | `MemoryWorldRepository`, used by tests and local work. Same rules as Postgres. |
 | `repository-postgres.ts` | `PostgresWorldRepository` plus row mapping. Built on `pg`, no ORM. |
 | `migrate.ts` | Reads `migrations/*.sql`, applies what is pending, records it in `world_schema_migrations`. |
+| `migrate-database.ts` | `parseMigrateArgs` and `migrateDatabase`: what the script decides, kept out of the script so it is tested without a database. |
 | `migrations/*.sql` | The schema, one file per change: tables, the roster columns, runs, task control. Each is applied once and checksummed. |
 | `seed.ts` | The roster of eight employees as data, plus an idempotent seeder. |
 | `ai/types.ts` | `ChatRequest` / `ChatResult` and `ProviderError`. One shape for every vendor. |
@@ -37,12 +38,23 @@ WORLD_DATABASE_URL='postgres://user:pass@host/db' node --experimental-strip-type
 ```
 
 `--dry-run` lists the migrations and the seed without connecting to anything.
+`--migrations-only` applies the pending SQL and stops: the seed is the half that
+writes employee rows, and on a database that already has them it also refreshes
+the prompt, temperature and output cap from the roster (`refreshed` in
+`seed.ts`). Use it when a schema change is the only thing you want.
+
+```sh
+WORLD_DATABASE_URL='postgres://user:pass@host/db' node --experimental-strip-types scripts/world-migrate.ts --migrations-only
+```
+
 The script is never part of `npm run build`, `npm test` or the CI job: without a
 connection string it exits with a message and changes nothing. It is safe to
-run twice; an existing employee is left exactly as the owner configured it. The
-one exception is a row still carrying a placeholder name an earlier seed wrote
-(`replacesName` in `seed.ts`): the owner never chose that name, so the seeder
-refreshes the row from the roster and reports `replaced placeholder`.
+run twice; an existing employee keeps the name, role, department, language,
+model, fallback chain and budget the owner gave them. Two things do move on an
+existing row, and both are reported: a row still carrying a placeholder name an
+earlier seed wrote (`replacesName` in `seed.ts`) is refreshed and logged as
+`replaced placeholder`, and the prompt, temperature and output cap follow the
+roster and are logged as `refreshed settings`.
 
 The Postgres tests (`tests/world-postgres-integration.test.ts`) are skipped
 unless `WORLD_TEST_DATABASE_URL` is set. Point it at a disposable server only:
