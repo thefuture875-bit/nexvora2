@@ -1,0 +1,27 @@
+{
+  "name": "booking_confirmation",
+  "language": "ar",
+  "category": "UTILITY",
+  "description": "Booking confirmation a client keeps. Sent when a booking is created from the public page.",
+  "body": "تم تأكيد حجزك في {{1}}\nالاسم: {{2}}\n{{3}}\nاليوم: {{4}}\n{{5}}\nالإجمالي: {{6}}\nالعنوان: {{7}}\nللتأكيد أو الإلغاء: {{8}}",
+  "variables": [
+    "salon name",
+    "client name",
+    "package line or service name",
+    "day in Arabic",
+    "each appointment time with its service, one per line",
+    "total price with currency",
+    "salon address",
+    "booking link the client can cancel from"
+  ],
+  "example": {
+    "1": "صالون نور بيوتي",
+    "2": "سلمى عبد الرحمن",
+    "3": "الباقة: باقة العروس",
+    "4": "الاثنين، 28 ديسمبر",
+    "5": "07:30 م — مساج بالأحجار\n08:45 م — جاكوزي",
+    "6": "950 ج.م",
+    "7": "12 شارع الثورة، مصر الجديدة",
+    "8": "https://nexvora2-dusky.vercel.app/book/nour-beauty/b/example"
+  }
+}

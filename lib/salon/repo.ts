@@ -451,10 +451,21 @@ export async function utilisation(salonId: string, day: { start: string; end: st
 /** What the salon has told clients, newest first. Queued rows still need a tap. */
 export async function recentMessages(salonId: string, limit = 30) {
   return withSalon(salonId, (client) =>
-    many<{ id: string; to_phone: string; body: string; status: string; provider: string; error: string; created_at: string }>(
+    many<{ id: string; to_phone: string; body: string; status: string; provider: string; error: string; created_at: string; attempts: number; provider_message_id: string }>(
       client,
-      'select id, to_phone, body, status, provider, error, created_at from salon.messages order by created_at desc limit $1',
+      'select id, to_phone, body, status, provider, error, created_at, attempts, provider_message_id from salon.messages order by created_at desc limit $1',
       [limit],
+    ),
+  );
+}
+
+/** The salon's WhatsApp connection, without the token: the desk never sees it back. */
+export async function whatsappState(salonId: string) {
+  return withSalon(salonId, (client) =>
+    one<{ phone_number_id: string; display_phone: string; waba_id: string; template_name: string; template_lang: string; connected_at: string | null; last_error: string }>(
+      client,
+      'select phone_number_id, display_phone, waba_id, template_name, template_lang, connected_at, last_error from salon.whatsapp_accounts limit 1',
+      [],
     ),
   );
 }

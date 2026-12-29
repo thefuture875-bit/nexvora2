@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import { getPool, many, one, withPlatform, withSalon } from './db.ts';
 import { allocate, freeSlots, freeSlotsForPackage, packageComponents, packageMinutes, planPackage, requiredKinds } from './availability.ts';
-import { confirmationBody, recordMessage } from './notify.ts';
+import { confirmationBody, confirmationParams } from './notify.ts';
+import { enqueue } from './outbox.ts';
 
 /**
  * The customer app. Every entry point starts from a salon slug or a booking
@@ -182,14 +183,14 @@ export async function createPublicBooking(input: {
         lines.push({ serviceId: component.serviceId, startsAt: line.start, minutes: component.durationMin, name: component.nameAr });
       }
 
-      const body = confirmationBody({
+      const confirmation = {
         salonName: salon.name, salonAddress: salon.address, salonPhone: salon.phone,
         clientName: name, slug: salon.slug, token, packageName: pack.name_ar,
         lines: lines.map((line) => ({ name: line.name, startsAt: line.startsAt.toISOString(), minutes: line.minutes })),
         total: packagePrice,
-      });
+      };
       const first = await one<{ id: string }>(client, 'select id from salon.bookings where public_token = $1', [token]);
-      if (first) await recordMessage(client, { salonId: salon.id, bookingId: first.id, phone, body });
+      if (first) await enqueue(client, { salonId: salon.id, bookingId: first.id, phone, body: confirmationBody(confirmation), params: confirmationParams(confirmation) });
       return { ok: true, token } as BookingResult;
     }
 
@@ -215,13 +216,13 @@ export async function createPublicBooking(input: {
       await client.query('insert into salon.booking_resources (salon_id, booking_id, resource_id) values ($1,$2,$3) on conflict do nothing', [salon.id, booking.id, resourceId]);
     }
 
-    const body = confirmationBody({
+    const confirmation = {
       salonName: salon.name, salonAddress: salon.address, salonPhone: salon.phone,
       clientName: name, slug: salon.slug, token,
       lines: [{ name: service.name_ar, startsAt: start.toISOString(), minutes: service.duration_min }],
       total: Number(service.price),
-    });
-    await recordMessage(client, { salonId: salon.id, bookingId: booking.id, phone, body });
+    };
+    await enqueue(client, { salonId: salon.id, bookingId: booking.id, phone, body: confirmationBody(confirmation), params: confirmationParams(confirmation) });
     return { ok: true, token } as BookingResult;
   });
 }

@@ -59,7 +59,7 @@ export default async function BookingPage({
 
         {message ? (
           <div className="alert ok" style={{ marginBottom: 12 }}>
-            {message.status === 'sent' ? 'أُرسل تأكيد الحجز إلى واتساب رقمك.' : 'تأكيد الحجز جاهز — احفظه في واتساب من الزر تحت.'}
+            {(['sent', 'delivered', 'read'].includes(message.status)) ? 'أُرسل تأكيد الحجز إلى واتساب رقمك.' : message.status === 'failed' ? 'تعذّر إرسال التأكيد تلقائيًا. احفظه من الزر تحت، أو اتصل بالصالون.' : 'تأكيد الحجز جاهز — احفظه في واتساب من الزر تحت.'}
           </div>
         ) : null}
         {shareText ? (
