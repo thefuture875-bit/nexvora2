@@ -38,6 +38,15 @@ npm run build
 
 الحد المشترك بين نسخ Vercel يعمل فقط عند ضبط `UPSTASH_REDIS_REST_URL` و`UPSTASH_REDIS_REST_TOKEN` (أو `KV_REST_API_URL` و`KV_REST_API_TOKEN`). بدونها، أو عند تعطل Redis، يكون الحد في ذاكرة كل نسخة فقط. إنشاء قاعدة البيانات يتطلب موافقة صاحب المشروع.
 
+## إدارة المحتوى (/admin)
+لوحة واحدة لصاحب الموقع: يضيف الأعمال المنفَّذة والمفاهيم بلغتين، ويرتّبها، وينشرها أو يخفيها، ويقرر أي من موظفي الذكاء الاصطناعي يظهر في الموقع ويكتب نبذته العامة.
+
+- الدخول: كلمة مرور واحدة. تُقرأ من `CONTENT_OWNER_PASSWORD_HASH` و`CONTENT_SESSION_SECRET`، وإن لم تُضبط تُستخدم `WORLD_OWNER_PASSWORD_HASH` و`WORLD_SESSION_SECRET` نفسها. لتوليدهما: `node --experimental-strip-types scripts/world-set-password.ts`.
+- قاعدة البيانات: نفس `WORLD_DATABASE_URL` (أو `DATABASE_URL`).
+- الجداول: `site_works` و`site_people`. ملف الترحيل `lib/world/migrations/0005_site_content.sql` يُطبَّق بأمر `scripts/world-migrate.ts` عند الحاجة، واللوحة تنشئ الجداول بنفسها عند أول فتح، فلا يتوقف العمل على خطوة يدوية.
+- الموقع العام يقرأ من هذه الجداول، ويعود إلى المحتوى الثابت في `lib/content.ts` إذا كانت القاعدة فارغة أو غير متاحة.
+- بيانات التواصل (هاتف/واتساب/عنوان) مكانها الوحيد `business` في `lib/content.ts`؛ وهي فارغة الآن ولا يظهر منها شيء.
+
 ## النشر على Vercel
 1. ارفع المشروع إلى مستودع Git خاص.
 2. في Vercel اختر Add New ثم Project واستورد المستودع.

@@ -50,7 +50,7 @@ export default function Header({ locale }: { locale: Locale }) {
           >
             {locale === 'en' ? 'العربية' : 'English'}
           </Link>
-          <Link className="button button-small" href={`/${locale}/contact`}>{c.nav.contactCta}</Link>
+          <Link className="button button-small" href={`/${locale}/contact`}>{c.home.quote}</Link>
         </div>
       </div>
     </header>

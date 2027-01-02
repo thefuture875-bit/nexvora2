@@ -2,11 +2,12 @@ import type { Locale } from '@/lib/content';
 import { getContent } from '@/lib/content';
 import ServiceIcon from './ServiceIcon';
 
-export default function ServiceGrid({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
+export default function ServiceGrid({ locale, compact = false, icons }: { locale: Locale; compact?: boolean; icons?: readonly string[] }) {
   const c = getContent(locale);
+  const services = icons ? c.servicesList.filter((service) => icons.includes(service.icon)) : c.servicesList;
   return (
     <div className="card-grid services-grid">
-      {c.servicesList.map((s, i) => (
+      {services.map((s, i) => (
         <article className="service-card" key={s.title}>
           <span className="service-icon" aria-hidden="true">
             <ServiceIcon name={s.icon} />
